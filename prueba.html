@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forjamundos · prueba de conexión</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 16px; }
+  input[type=password] { width: 100%; padding: .4rem; font: inherit; box-sizing: border-box; }
+  pre { white-space: pre-wrap; background: #f4f1ea; padding: 1rem; border-radius: 8px; }
+  .ok { color: #1a7f37; } .mal { color: #c62828; }
+</style>
+</head>
+<body>
+<h1>Prueba de conexión</h1>
+<p>Comprueba si este ordenador llega a la IA con tu clave gratuita de Groq. No descarga ni instala nada.</p>
+<p>¿Sin clave? Entra en <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>,
+  inicia sesión (Google, GitHub o correo) y pulsa <em>Create API Key</em>.</p>
+
+<label>Tu clave de Groq: <input id="clave" type="password" placeholder="gsk_…" autocomplete="off"></label>
+<p><label><input id="recordar" type="checkbox"> Recordar la clave en este navegador (no lo marques en un ordenador compartido)</label></p>
+<p><button id="probar">Probar</button></p>
+
+<ol id="pasos"></ol>
+<pre id="salida" hidden></pre>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = "forjamundos-clave";
+const API = "https://api.groq.com/openai/v1/chat/completions";
+const MODEL = "openai/gpt-oss-120b";  // ponytail: modelo fijo; cambiarlo aquí si Groq lo retira
+
+try { $("clave").value = localStorage.getItem(KEY) || ""; $("recordar").checked = !!$("clave").value; } catch {}
+
+function step(text, cls = "") {
+  const li = document.createElement("li");
+  li.textContent = text; li.className = cls;
+  $("pasos").append(li);
+}
+
+$("probar").onclick = async () => {
+  const key = $("clave").value.trim();
+  if (!key) return;
+  try { $("recordar").checked ? localStorage.setItem(KEY, key) : localStorage.removeItem(KEY); } catch {}
+  $("pasos").replaceChildren(); $("salida").hidden = true; $("probar").disabled = true;
+
+  try {
+    const t0 = performance.now();
+    const r = await fetch(API, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 1500, temperature: 0.9, messages: [
+        { role: "system", content: "Eres guionista de videojuegos. Escribe siempre en español de España." },
+        { role: "user", content: "Inventa la premisa de un metroidvania 2D de estética Dark Academia: un título original, una frase gancho y tres personajes (nombre y qué quiere cada uno). Máximo 120 palabras." },
+      ] }),
+    });
+    step("✓ La red llega a Groq", "ok");
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error("La clave no es válida. Cópiala otra vez desde console.groq.com/keys.");
+    if (r.status === 429) throw new Error("Has llegado al límite gratuito por ahora. Espera un minuto y vuelve a probar.");
+    if (!r.ok) throw new Error(`${r.status}: ${data.error?.message || "error de Groq"}`);
+    step(`✓ La IA responde en ${((performance.now() - t0) / 1000).toFixed(1)} s`, "ok");
+    $("salida").textContent = data.choices[0].message.content; $("salida").hidden = false;
+  } catch (e) {
+    // fetch rechaza con TypeError cuando la red de la empresa corta la conexión
+    step(e instanceof TypeError ? "✗ No llega a api.groq.com: la red de la empresa lo bloquea." : `✗ ${e.message}`, "mal");
+  }
+  $("probar").disabled = false;
+};
+</script>
+</body>
+</html>
