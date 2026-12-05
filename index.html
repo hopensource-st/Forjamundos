@@ -5,99 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forjamundos</title>
 <meta name="description" content="Crea la historia y el One Pager de tu videojuego 2D.">
-<style>
-  :root {
-    --bg: #f7f3ec; --panel: #fffdf9; --ink: #2b2420; --quiet: #6e625a; --line: #e2d9cc;
-    --accent: #c2541b; --accent-ink: #fff; --accent-soft: #fbe6d9; --error: #b3261e;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #1c1917; --panel: #26211e; --ink: #f1ebe4; --quiet: #b3a79d; --line: #3d3530;
-      --accent: #f0864a; --accent-ink: #1c1917; --accent-soft: #4a2a1a; --error: #ff8a80;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #1c1917; --panel: #26211e; --ink: #f1ebe4; --quiet: #b3a79d; --line: #3d3530;
-    --accent: #f0864a; --accent-ink: #1c1917; --accent-soft: #4a2a1a; --error: #ff8a80;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
-  main { max-width: 820px; margin: 0 auto; padding: 32px 16px 64px; }
-  header h1 { font-size: 2.2rem; margin: 0; letter-spacing: -.02em; }
-  header p { color: var(--quiet); margin: .25rem 0 0; }
-  section, details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 16px; }
-  h2 { font-size: 1.15rem; margin: 0 0 .25rem; display: flex; gap: .5rem; align-items: baseline; }
-  h2 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
-  .cuenta { margin-left: auto; font-size: .85rem; color: var(--quiet); font-weight: 400; }
-  .ayuda { color: var(--quiet); margin: 0 0 12px; font-size: .92rem; }
-  summary { cursor: pointer; font-weight: 600; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { font: inherit; font-size: .93rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
-          background: transparent; color: var(--ink); cursor: pointer; }
-  .chip[data-desc]::after { content: " ⓘ"; color: var(--quiet); font-size: .8em; }
-  .chip:hover:not(:disabled) { border-color: var(--accent); }
-  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .chip[aria-pressed="true"]::after { color: inherit; }
-  .chip:disabled { opacity: .4; cursor: not-allowed; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
-                            border-radius: 8px; padding: 8px 10px; width: 100%; }
-  input:disabled { opacity: .5; }
-  .otro { margin-top: 10px; }
-  .fila { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .fila label, .campo { display: block; font-size: .9rem; color: var(--quiet); }
-  .ficha { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; display: grid; gap: 8px; }
-  .ficha strong { font-size: .9rem; color: var(--quiet); font-weight: 600; }
-  .ficha-fila { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
-  [hidden] { display: none !important; }
-  .acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 20px; }
-  button.primario, button.sec { font: inherit; border-radius: 8px; padding: 10px 18px; cursor: pointer; }
-  button.primario { background: var(--accent); color: var(--accent-ink); border: 0; font-weight: 600; }
-  button.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 7px 12px; font-size: .92rem; }
-  button.sec:hover { border-color: var(--accent); }
-  .busy button.primario, .busy [data-regen] { opacity: .5; pointer-events: none; }
-  .estado { color: var(--quiet); margin: 12px 0 0; min-height: 1.5em; }
-  .estado.error { color: var(--error); }
-  .barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .barra span { color: var(--quiet); font-size: .9rem; }
-  #documento { margin-top: 20px; }
-  #documento h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
-  #documento h2 { display: block; font-size: 1.35rem; margin: 2rem 0 .5rem; padding-bottom: .25rem; border-bottom: 2px solid var(--accent-soft); }
-  #documento h3 { font-size: 1.05rem; margin: 1.25rem 0 .25rem; }
-  #documento h4 { font-size: 1rem; margin: 1rem 0 .25rem; color: var(--accent); }
-  #documento ul { margin: .25rem 0; padding-left: 1.25rem; }
-  .editable { border-radius: 4px; outline: 1px dashed transparent; outline-offset: 1px; }
-  .editable:hover, .editable:focus { outline-color: var(--accent); background: var(--accent-soft); }
-  .editable:empty::before { content: "…"; color: var(--quiet); }
-  #documento .paleta { list-style: none; padding: 0; }
-  #documento .paleta li { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
-  .muestra { flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 8px;
-             background: none; cursor: pointer; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .muestra::-webkit-color-swatch-wrapper { padding: 0; }
-  .muestra::-webkit-color-swatch { border: 0; border-radius: 7px; }
-  .muestra::-moz-color-swatch { border: 0; border-radius: 7px; }
-  #documento .regen { float: right; font-size: .8rem; padding: 3px 10px; font-weight: 400; }
-  .barra.fin { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .barra.fin:has(> [hidden]:only-child) { display: none; }
-  #tip { position: absolute; z-index: 10; max-width: min(360px, calc(100vw - 16px)); background: var(--ink); color: var(--bg);
-         padding: 10px 12px; border-radius: 8px; font-size: .88rem; line-height: 1.45; white-space: pre-line;
-         box-shadow: 0 4px 16px rgb(0 0 0 / .2); pointer-events: none; }
-  a { color: var(--accent); }
-  @media (max-width: 560px) { .fila, .ficha-fila { grid-template-columns: 1fr; } header h1 { font-size: 1.8rem; } }
-  @media print {
-    body { background: #fff; color: #000; }
-    main > :not(#resultado), #resultado .barra, #resultado .estado, #resultado .ayuda, .regen { display: none !important; }
-    .editable { outline: 0 !important; background: none !important; }
-    #resultado { border: 0; padding: 0; margin: 0; }
-    #documento h4 { color: #000; }
-  }
-</style>
+<link rel="stylesheet" href="estilos.css">
 </head>
 <body>
 <main>
   <header>
     <h1>Forjamundos</h1>
     <p>Elige cómo es tu juego 2D y Forjamundos te propone una historia y el One Pager del proyecto.</p>
+    <p class="nav">¿Prefieres escribir tú la historia? <a href="escribe.html">Escribe tu One Pager →</a></p>
   </header>
 
   <details id="clave-box">

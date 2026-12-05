@@ -8,6 +8,8 @@ Sin instalación: es una página estática que se usa desde el navegador. La IA 
 
 Abre `index.html` (con doble clic o publicado en GitHub Pages), pega tu clave de Groq, elige las opciones y pulsa **Forjar mi historia**. El documento se puede descargar en Word, Markdown o PDF.
 
+**Escribe tú** (`escribe.html`): el alumno escribe el mundo, los personajes, la trama y el diseño (cada apartado explica qué poner al pasar el ratón) y ve su One Pager montado mientras escribe. La IA solo propone títulos, loglines y frases gancho a partir de lo que ha escrito.
+
 ## Para cada alumno (una vez, 2 minutos)
 
 1. Entra en console.groq.com/keys e inicia sesión con Google, GitHub o correo.
@@ -16,9 +18,11 @@ Abre `index.html` (con doble clic o publicado en GitHub Pages), pega tu clave de
 
 ## Archivos
 
-- `index.html`: la página y sus estilos.
-- `data.js`: opciones del formulario (géneros, estéticas, temáticas, enfoques), tonos y baraja de tarot heredada de Fabula.
-- `app.js`: formulario, llamadas a Groq (mundo → personajes → trama → One Pager) y descargas.
+- `index.html`: la página principal (la IA propone la historia).
+- `escribe.html`: la página «Escribe tú».
+- `estilos.css`: estilos de las dos páginas.
+- `data.js`: opciones del formulario (géneros, estéticas, temáticas, enfoques), tonos, baraja de tarot heredada de Fabula y los campos de «Escribe tú» con sus descripciones.
+- `app.js`: formularios, llamadas a Groq (mundo → personajes → trama → One Pager, o solo títulos y frases en «Escribe tú») y descargas.
 - `prueba.html`: comprueba si un ordenador llega a Groq.
 
 ## Publicar en GitHub Pages

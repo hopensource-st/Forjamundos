@@ -1,10 +1,12 @@
 // Forjamundos: formulario → 4 llamadas a Groq (mundo, personajes, trama, One Pager) → documento descargable.
+// En escribe.html («Escribe tú») el estudiante escribe todo y la IA solo propone títulos y frases gancho.
 "use strict";
 
+const TALLER_PAGE = document.body.dataset.page === "escribe";
 const API = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";  // ponytail: modelo fijo; cambiarlo aquí si Groq lo retira
 const KEY = "forjamundos-clave";      // la misma que usa prueba.html
-const STORE = "forjamundos-estado";
+const STORE = TALLER_PAGE ? "forjamundos-escribe" : "forjamundos-estado";
 const MAX = 3;                        // opciones por categoría, contando la escrita a mano
 const GROUPS = { generos: GENEROS, esteticas: ESTETICAS, tematicas: TEMATICAS, enfoques: ENFOQUES };
 const ROLES = { protagonistas: ["Protagonista", 1, 4], aliados: ["Aliado", 0, 6], enemigos: ["Enemigo", 0, 6] };
@@ -53,7 +55,7 @@ function buildForm() {
     other.value = state.otro[id];
     other.oninput = () => { state.otro[id] = other.value; changed(); };
   }
-  for (const id of ["pais", "idea", "tono"]) {
+  for (const id of ["pais", "idea", "tono"].filter(id => $("#" + id))) {
     $("#" + id).value = state[id];
     $("#" + id).oninput = e => { state[id] = e.target.value; save(); countIdea(); };
   }
@@ -64,19 +66,133 @@ function buildForm() {
     input.oninput = () => {
       const [, min, max] = ROLES[role];
       state.counts[role] = Math.min(max, Math.max(min, Number(input.value) || 0));
-      renderNames(); save();
+      TALLER_PAGE ? buildCharacters() : renderNames();
+      save(); render();
     };
   }
   const key = $("#clave");
   try { key.value = localStorage.getItem(KEY) || ""; $("#recordar").checked = !!key.value; } catch {}
   $("#clave-box").open = !key.value;
-  renderNames();
+  if (TALLER_PAGE) buildWriting(); else renderNames();
   changed();
 }
 
 function countIdea() {
   const box = $("#idea");
-  $("#cuenta-idea").textContent = `${box.value.length}/${box.maxLength}`;
+  if (box) $("#cuenta-idea").textContent = `${box.value.length}/${box.maxLength}`;
+}
+
+// ---------- «Escribe tú»: el formulario escribe directamente en state.results (el mismo documento que hace la IA) ----------
+
+const getPath = path => path.split(".").reduce((x, k) => x?.[k], state.results);
+function setPath(path, value) {
+  const keys = path.split(".");
+  let x = state.results;
+  keys.slice(0, -1).forEach((k, i) => { x = x[k] ??= /^\d+$/.test(keys[i + 1]) ? [] : {}; });
+  x[keys.at(-1)] = value;
+}
+
+function fieldEl(f, path) {
+  const wrap = el("label", { className: "campo-t" });
+  const head = el("span", { className: "rotulo", textContent: f.label });
+  if (f.desc) head.dataset.desc = f.desc;
+  const input = el(f.largo || f.lineas ? "textarea" : "input", { rows: f.lineas ? 3 : 2, placeholder: f.ph || "" });
+  input.dataset.field = path;
+  if (f.lineas) input.dataset.lineas = "";
+  if (f.lista) input.setAttribute("list", f.lista);
+  if (f.desc) input.setAttribute("aria-description", f.desc);
+  wrap.append(head, input);
+  return wrap;
+}
+
+function groupHead(f) {
+  const head = el("p", { className: "rotulo grupo-t", textContent: f.label });
+  if (f.desc) head.dataset.desc = f.desc;
+  return head;
+}
+
+function paletteEl(f, path) {
+  const box = el("div", { className: "grupo" });
+  box.append(groupHead(f));
+  for (let i = 0; i < f.colores; i++) {
+    const row = el("div", { className: "color-fila" });
+    const color = el("input", { type: "color", className: "muestra" });
+    color.dataset.field = `${path}.${i}.hex`;
+    color.setAttribute("aria-label", `Color ${i + 1}`);
+    const name = el("input", { placeholder: `Color ${i + 1}: nombre` });
+    name.dataset.field = `${path}.${i}.nombre`;
+    const uso = el("input", { placeholder: "Uso: fondos, personajes, interfaz…" });
+    uso.dataset.field = `${path}.${i}.uso`;
+    const clear = el("button", { type: "button", className: "sec quitar", textContent: "×", title: "Quitar este color" });
+    clear.onclick = () => { setPath(`${path}.${i}`, { hex: "", nombre: "", uso: "" }); save(); render(); };
+    row.append(color, name, uso, clear);
+    box.append(row);
+  }
+  return box;
+}
+
+function fieldsEl(campos, base) {
+  const out = [];
+  for (const f of campos) {
+    const path = [base, f.k].join(".");
+    if (f.colores) { out.push(paletteEl(f, path)); continue; }
+    if (!f.repite) { out.push(fieldEl(f, path)); continue; }
+    const box = el("div", { className: "grupo" });
+    box.append(groupHead(f));
+    for (let i = 0; i < f.repite; i++) {
+      const card = el("fieldset", { className: "ficha" });
+      card.append(el("legend", { textContent: f.rotulos?.[i] || `${f.rotulo} ${i + 1}` }));
+      for (const sub of f.campos.filter(sub => sub.solo === undefined || sub.solo === i))
+        card.append(fieldEl(sub, sub.raiz ? `${base}.${sub.k}` : `${path}.${i}.${sub.k}`));
+      box.append(card);
+    }
+    out.push(box);
+  }
+  return out;
+}
+
+function buildWriting() {
+  for (const s of TALLER.filter(s => s.campos)) $(`#campos-${s.id}`).append(...fieldsEl(s.campos, s.id));
+  buildCharacters();
+  // cada tecla se guarda y se ve al momento en el documento de abajo
+  $("#escribe").addEventListener("input", e => {
+    const f = e.target.dataset?.field;
+    if (!f) return;
+    const value = "lineas" in e.target.dataset ? e.target.value.split("\n").map(t => t.trim()).filter(Boolean) : e.target.value;
+    setPath(f, value);
+    e.target.classList.remove("vacio");
+    const summary = /^personajes\.\w+\.\d+\.nombre$/.test(f) && e.target.closest("details")?.querySelector("summary");
+    if (summary) summary.textContent = summary.textContent.replace(/:.*$/, "") + (value.trim() ? `: ${value.trim()}` : "");
+    save(); render();
+  });
+  syncForm();
+}
+
+function buildCharacters() {
+  const box = $("#fichas");
+  box.replaceChildren();
+  for (const [role, [label]] of Object.entries(ROLES)) {
+    for (let i = 0; i < state.counts[role]; i++) {
+      const card = el("details", { className: "ficha", open: i === 0 && role === "protagonistas" });
+      const name = getPath(`personajes.${role}.${i}.nombre`);
+      card.append(el("summary", { textContent: `${label} ${i + 1}${name ? `: ${name}` : ""}` }),
+        ...fieldsEl([...PJ_CAMPOS, ...PJ_EXTRA[role]], `personajes.${role}.${i}`));
+      box.append(card);
+    }
+  }
+  syncForm();
+}
+
+// copia en el formulario lo que haya en el documento (al cargar, o tras corregir en el documento)
+function syncForm() {
+  for (const input of document.querySelectorAll("#escribe [data-field]")) {
+    if (input === document.activeElement) continue;
+    const value = getPath(input.dataset.field);
+    if (input.type === "color") {
+      input.value = /^#[0-9a-f]{6}$/i.test(value) ? value : "#cccccc";
+      input.classList.toggle("vacio", !value);
+    } else input.value = "lineas" in input.dataset ? list(value).map(str).join("\n") : str(value);
+  }
 }
 
 function changed() {
@@ -286,6 +402,28 @@ Prepara el One Pager del juego. Devuelve JSON con:
 - siguientes_pasos: lista de 3 preguntas que el estudiante debe responder por su cuenta para hacer suya la historia.`;
     },
   },
+  // solo en «Escribe tú»: la IA no toca lo que ha escrito el estudiante, solo propone material promocional
+  ganchos: {
+    title: "Títulos y frases gancho",
+    keys: ["titulos", "loglines", "frases_gancho"],
+    prompt() {
+      const o = state.results.onepager || {};
+      const own = { ...state.results, onepager: Object.fromEntries(Object.entries(o).filter(([k]) => !this.keys.includes(k))) };
+      return `${brief()}
+
+Este es el documento que ha escrito el estudiante. Es la única fuente: no inventes personajes, lugares ni sucesos que no estén aquí.
+${markdown(own)}
+
+Propón material promocional fiel a esta historia, sin desvelar el secreto, los giros ni el final. Devuelve JSON con:
+- titulos: lista de 5 títulos originales de estilos distintos (corto, descriptivo, poético, con juego de palabras, en inglés).
+- loglines: lista de 3 frases gancho de una sola frase: quién, qué quiere y qué se lo impide.
+- frases_gancho: lista de 7 frases cortas para tráiler, página de Steam o carteles, de tonos distintos.`;
+    },
+    store(r) {
+      const o = state.results.onepager ||= {};
+      for (const k of this.keys) o[k] = r[k];
+    },
+  },
 };
 
 // ---------- Groq ----------
@@ -341,6 +479,8 @@ function problems() {
   if (!$("#clave").value.trim()) out.push("pega tu clave de Groq (paso 0)");
   if (!choices("generos").length) out.push("elige al menos un género de jugabilidad");
   if (!choices("tematicas").length) out.push("elige al menos una temática");
+  if (TALLER_PAGE && !str(getPath("trama.premisa")).trim() && !str(getPath("mundo.situacion")).trim())
+    out.push("escribe al menos la premisa de la trama o la situación del mundo");
   return out;
 }
 
@@ -357,7 +497,8 @@ async function generate(ids) {
     for (const [n, id] of ids.entries()) {
       const label = `${PARTS[id].title} (${n + 1}/${ids.length})`;
       status(`Escribiendo: ${label}…`);
-      state.results[id] = await ask(PARTS[id].prompt(), secs => status(`Groq pide una pausa: esperando ${secs} s y sigo con ${label}…`));
+      const r = await ask(PARTS[id].prompt(), secs => status(`Groq pide una pausa: esperando ${secs} s y sigo con ${label}…`));
+      PARTS[id].store ? PARTS[id].store(r) : state.results[id] = r;
       save();
       render();
     }
@@ -387,7 +528,9 @@ function status(text, error = false) {
 
 const list = x => Array.isArray(x) ? x : x ? [x] : [];
 const str = x => x == null ? "" : typeof x === "object" ? Object.values(x).map(str).join(". ") : String(x);
-const ORDER = Object.keys(PARTS);
+const ORDER = TALLER_PAGE ? ["ganchos"] : ["mundo", "personajes", "trama", "onepager"];
+// botón «Rehacer» de cada sección del documento (en «Escribe tú» solo se rehace lo que propone la IA)
+const REGEN = TALLER_PAGE ? { onepager: "ganchos" } : { mundo: "mundo", personajes: "personajes", trama: "trama", onepager: "onepager" };
 
 // La IA no siempre devuelve la paleta como se le pide ([{ nombre, hex, uso }]): a veces son frases
 // («Óxido (#8A4B2E): fondos»), un objeto { nombre: hex } o un único texto. Si hay al menos 2 códigos, se pasa
@@ -413,20 +556,23 @@ function colorList(x) {
   return ok.length >= 2 ? ok : x;
 }
 
-function blocks() {
-  const R = state.results;
+function blocks(R = state.results) {
   const { mundo: m = {}, personajes: p = {}, trama: t = {}, onepager: o = {} } = R;
   const out = [];
   const v = (...path) => ({ t: str(path.reduce((x, k) => x?.[k], R)).trim(), path: path.join(".") });
+  // un bloque se omite si todos sus textos editables están vacíos (salvo que algún trozo lleve keep)
   const add = (type, ...segs) => {
     segs = segs.map(s => typeof s === "string" ? { t: s } : s).filter(s => s.t || s.path);
     const editable = segs.filter(s => s.path);
-    if (editable.length ? editable.some(s => s.t) : segs.length) out.push({ type, segs });
+    if (!(editable.length ? editable.some(s => s.t) || segs.some(s => s.keep) : segs.length)) return null;
+    out.push({ type, segs });
     return out.at(-1);
   };
   const kv = (k, val) => val.t && add("li", { t: `${k}:`, b: true }, " ", val);
   const items = (...path) => list(path.reduce((x, k) => x?.[k], R)).forEach((_, i) => add("li", v(...path, i)));
-  const section = (id, ...segs) => { add("h2", ...segs).regen = id; };
+  const section = (id, ...segs) => { const b = add("h2", ...segs); if (b) b.regen = REGEN[id]; };
+  // si falta el texto editable de un título, se usa el rótulo fijo
+  const heading = (type, label, val) => val.t ? add(type, `${label}: `, val) : add(type, label);
 
   add("h1", Array.isArray(o.titulos) && o.titulos[0] ? v("onepager", "titulos", 0) : m.nombre ? v("mundo", "nombre") : "Mi juego");
   add("p", ...[["Jugabilidad", choices("generos")], ["Estética", choices("esteticas").map(n => n === PAIS ? `inspirada en ${state.pais || "un país"}` : n)],
@@ -443,13 +589,13 @@ function blocks() {
       : add("li", v("onepager", "referencias", i)));
     add("h3", "Estética");
     const paleta = o.estetica && (o.estetica.paleta = colorList(o.estetica.paleta));
-    if (Array.isArray(paleta)) {  // muestras de color; si no hay códigos de color, la paleta queda como texto
+    if (Array.isArray(paleta) && paleta.some(c => str(c?.hex).trim() || str(c?.nombre).trim())) {  // muestras de color; si no hay códigos de color, la paleta queda como texto
       add("p", { t: "Paleta:", b: true });
       paleta.forEach((c, i) => {
         const raw = str(c?.hex).trim();
         const hex = /^#?[0-9a-f]{6}$/i.test(raw) && "#" + raw.replace("#", "").toUpperCase();
-        const b = add("li", { ...v("onepager", "estetica", "paleta", i, "nombre"), b: true }, ` · ${hex || raw} · `,
-          v("onepager", "estetica", "paleta", i, "uso"));
+        const nombre = v("onepager", "estetica", "paleta", i, "nombre"), uso = v("onepager", "estetica", "paleta", i, "uso");
+        const b = add("li", { ...nombre, b: true }, { t: [nombre.t && " · ", hex || raw, " · "].join(""), keep: !!hex }, uso);
         if (b && hex) Object.assign(b, { color: hex, colorPath: `onepager.estetica.paleta.${i}.hex` });
       });
     } else kv("Paleta", v("onepager", "estetica", "paleta"));
@@ -462,7 +608,8 @@ function blocks() {
   }
 
   if (Object.keys(m).length) {
-    section("mundo", "El mundo: ", v("mundo", "nombre"));
+    const nombre = v("mundo", "nombre");
+    nombre.t ? section("mundo", "El mundo: ", nombre) : section("mundo", "El mundo");
     add("p", v("mundo", "situacion"));
     add("h3", "Reglas del mundo"); items("mundo", "reglas");
     add("h3", "Conflicto");
@@ -481,9 +628,11 @@ function blocks() {
     for (const [k, title] of groups) {
       if (!list(p[k]).length) continue;
       add("h3", title);
-      list(p[k]).forEach((_, i) => {
+      // en «Escribe tú» se guardan las fichas aunque se baje el número; solo se muestran las que se piden
+      list(p[k]).slice(0, TALLER_PAGE ? state.counts[k] : undefined).forEach((pj, i) => {
+        if (!Object.values(pj || {}).some(x => str(x).trim())) return;
         const c = (...f) => v("personajes", k, i, ...f);
-        add("h4", c("nombre"));
+        add("h4", c("nombre")) || add("h4", `${ROLES[k][0]} ${i + 1}`);
         kv("Género", c("genero")); kv("Quién es", c("quien")); kv("Aspecto", c("aspecto")); kv("Aparenta", c("aparenta"));
         kv("Quiere", c("quiere")); kv("Oculta", c("oculta")); kv("Lo que es", c("eres")); kv("Lo que le pesa", c("pesa"));
         kv("Lo que busca", c("buscas")); kv("Habilidad en el juego", c("habilidad"));
@@ -496,8 +645,9 @@ function blocks() {
     section("trama", "Trama");
     add("h3", "Premisa"); add("p", v("trama", "premisa"));
     const hitos = [[["Catalizador", "catalizador"], ["Primer punto de giro", "giro_1"]], [["Segundo punto de giro", "giro_2"]], [["Clímax", "climax"]]];
-    list(t.actos).forEach((a, i) => {
-      add("h3", `${["Introducción", "Nudo", "Desenlace"][i] || `Parte ${i + 1}`}: `, v("trama", "actos", i, "titulo"));
+    // siempre las 3 partes: en «Escribe tú» puede haber hitos (catalizador…) sin nada más escrito en su parte
+    Array.from({ length: Math.max(list(t.actos).length, 3) }, (_, i) => list(t.actos)[i]).forEach((a, i) => {
+      heading("h3", ["Introducción", "Nudo", "Desenlace"][i] || `Parte ${i + 1}`, v("trama", "actos", i, "titulo"));
       add("p", v("trama", "actos", i, "resumen"));
       for (const [k, f] of hitos[i] || []) kv(k, v("trama", f));
       // las zonas son una lista; si el estudiante las corrige, pasan a ser un texto
@@ -515,17 +665,27 @@ function blocks() {
 
   if (Object.keys(o).length) {
     add("h2", "Frases gancho para tráiler y Steam"); items("onepager", "frases_gancho");
-    add("h2", "Siguientes pasos");
-    add("p", "Preguntas para responder por tu cuenta y hacer tuya la historia:");
-    items("onepager", "siguientes_pasos");
+    if (list(o.siguientes_pasos).length) {
+      add("h2", "Siguientes pasos");
+      add("p", "Preguntas para responder por tu cuenta y hacer tuya la historia:");
+      items("onepager", "siguientes_pasos");
+    }
   }
-  return out;
+  // quita los títulos fijos (h2, h3) que se han quedado sin nada debajo; se quedan los que tienen botón o texto propio
+  const level = b => ({ h2: 2, h3: 3 })[b.type];
+  const kept = [];
+  for (const b of out.reverse()) {
+    const next = kept[0];
+    if (!level(b) || b.regen || b.segs.some(s => s.path && s.t) || (next && (!level(next) || level(next) > level(b)))) kept.unshift(b);
+  }
+  return kept;
 }
 
 const plain = b => b.segs.map(s => !s.t ? "" : s.b ? `**${s.t}**` : s.i ? `*${s.t}*` : s.t).join("");
 const escape = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function segHtml(s) {
+  if (TALLER_PAGE && s.path && !s.t) return "";  // los huecos se rellenan desde el formulario
   let h = escape(s.t);
   if (s.path) h = `<span class="editable" contenteditable="plaintext-only" data-path="${s.path}">${h}</span>`;
   return s.b ? `<strong>${h}</strong>` : s.i ? `<em>${h}</em>` : h;
@@ -543,14 +703,15 @@ function render() {
       if (kind) html += kind === "paleta" ? `<ul class="paleta">` : "<ul>";
       open = kind;
     }
-    const regen = b.regen ? ` <button class="sec regen" type="button" data-regen="${b.regen}">Rehacer</button>` : "";
+    const regen = b.regen ? ` <button class="sec regen" type="button" data-regen="${b.regen}">${TALLER_PAGE ? "Proponer títulos y frases" : "Rehacer"}</button>` : "";
     const swatch = b.color ? `<input type="color" class="muestra" value="${b.color}" data-path="${b.colorPath}" aria-label="Cambiar color">` : "";
     html += `<${b.type}>${swatch}<span>${b.segs.map(segHtml).join("")}</span>${regen}</${b.type}>`;
   }
   $("#documento").innerHTML = html + (open ? "</ul>" : "");
-  const missing = ORDER.filter(id => !state.results[id]);
+  const missing = TALLER_PAGE ? [] : ORDER.filter(id => !state.results[id]);
   $("#completar").hidden = !missing.length;
   $("#completar").textContent = `Escribir lo que falta (${missing.map(id => PARTS[id].title).join(", ")})`;
+  if (TALLER_PAGE) syncForm();
 }
 
 // correcciones a mano: se guardan mientras se escribe
@@ -573,9 +734,9 @@ docBox.addEventListener("click", e => {
   if (b) generate([b.dataset.regen]);
 });
 
-function markdown() {
+function markdown(R) {
   const prefix = { h1: "# ", h2: "## ", h3: "### ", h4: "#### ", li: "- ", p: "" };
-  return blocks().map((b, i, all) => prefix[b.type] + plain(b) + (b.type === "li" && all[i + 1]?.type === "li" ? "\n" : "\n\n")).join("");
+  return blocks(R).map((b, i, all) => prefix[b.type] + plain(b) + (b.type === "li" && all[i + 1]?.type === "li" ? "\n" : "\n\n")).join("");
 }
 
 function fileName(ext) {

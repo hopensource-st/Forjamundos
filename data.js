@@ -142,3 +142,103 @@ function drawCards(n) {
     return `${card}${reversed ? ", invertida" : ""} — ${cardMeaning(card, reversed)}`;
   });
 }
+
+// ---------- Página «Escribe tú» (escribe.html): campos que rellena el estudiante ----------
+// k: clave en el documento (con puntos para anidar); desc: ayuda al pasar el ratón; largo: caja grande;
+// lineas: un elemento por línea; repite: tarjetas repetidas (raiz: el campo va en la sección; solo: solo en esa tarjeta);
+// colores: paleta con selector de color. Los títulos y ayudas de cada sección están en escribe.html.
+const TALLER = [
+  { id: "mundo", campos: [
+    { k: "nombre", label: "Nombre del mundo", ph: "Por ejemplo: Brumal",
+      desc: "El nombre propio de tu mundo, región o ciudad. Mejor corto, raro y fácil de recordar." },
+    { k: "situacion", label: "Situación", largo: true,
+      desc: "Cómo está el mundo cuando empieza el juego y por qué ha llegado a estar así. Dos o tres frases bastan." },
+    { k: "reglas", label: "Reglas del mundo", lineas: true, ph: "Una regla por línea",
+      desc: "Lo que funciona distinto en tu mundo (magia, tecnología, leyes, clima…) y cómo se nota al jugar. Por ejemplo: «La niebla borra el mapa: hay que orientarse por el sonido»." },
+    { k: "amenaza_vigente", label: "Amenaza vigente",
+      desc: "El conflicto que ya está aquí y marca la vida diaria. El jugador lo ve desde el principio." },
+    { k: "amenaza_acecho", label: "Amenaza al acecho",
+      desc: "Un peligro mayor que se acerca y todavía no ha estallado. Suele revelarse a mitad de la historia." },
+    { k: "en_juego", label: "Qué está en juego",
+      desc: "Qué se pierde si nadie hace nada. Cuanto más personal para el protagonista, mejor." },
+    { k: "secreto", label: "Secreto",
+      desc: "Una verdad oculta del mundo que el jugador descubrirá durante la partida." },
+    { k: "lugares", label: "Lugares", repite: 4, rotulo: "Lugar",
+      desc: "Las zonas jugables: niveles, regiones o escenarios. Cada una con su ambiente y su propio reto.", campos: [
+        { k: "nombre", label: "Nombre", desc: "Cómo se llama esta zona." },
+        { k: "descripcion", label: "Descripción", desc: "Qué se ve, se oye y se siente al llegar. Piensa en el concept art." },
+        { k: "reto", label: "Reto", desc: "El obstáculo o la mecánica que define esta zona: plataformas que se hunden, guardias, un puzle…" },
+      ] },
+  ] },
+  { id: "trama", campos: [
+    { k: "premisa", label: "Premisa", largo: true,
+      desc: "Tu historia resumida en dos o tres frases: quién es el protagonista, qué quiere y qué se lo impide." },
+    { k: "actos", label: "Estructura", repite: 3, rotulos: ["Introducción", "Nudo", "Desenlace"],
+      desc: "Introducción: presenta el mundo y al protagonista. Nudo: el conflicto crece y se complica. Desenlace: el conflicto se resuelve.", campos: [
+        { k: "titulo", label: "Título de esta parte", desc: "Un nombre corto para esta parte de la historia, como el título de un capítulo." },
+        { k: "resumen", label: "Qué pasa", largo: true, desc: "Lo que ocurre en esta parte, en tres o cuatro frases." },
+        { k: "catalizador", raiz: true, solo: 0, label: "Catalizador",
+          desc: "El suceso que rompe la normalidad del protagonista y pone la historia en marcha. Sin él, no habría aventura." },
+        { k: "giro_1", raiz: true, solo: 0, label: "Primer punto de giro",
+          desc: "El momento que cierra la introducción y empuja al protagonista al nudo: ya no hay vuelta atrás." },
+        { k: "giro_2", raiz: true, solo: 1, label: "Segundo punto de giro",
+          desc: "Una revelación o un golpe que cierra el nudo y precipita el desenlace. Buen sitio para usar un secreto." },
+        { k: "climax", raiz: true, solo: 2, label: "Clímax",
+          desc: "El enfrentamiento o la decisión más intensa de la historia. Suele ser el jefe final o el reto definitivo." },
+        { k: "zonas", label: "Zonas", desc: "En qué lugares de tu mundo transcurre esta parte." },
+        { k: "reto_final", label: "Reto final", desc: "El jefe, puzle o desafío que cierra esta parte." },
+        { k: "mecanica_nueva", label: "Mecánica nueva", desc: "Qué aprende o desbloquea el jugador en esta parte: un salto doble, una herramienta, un aliado…" },
+      ] },
+    { k: "final", label: "Final", largo: true, desc: "Cómo termina la historia." },
+    { k: "final_alternativo", label: "Final alternativo", largo: true,
+      desc: "Otro final posible según las decisiones o la forma de jugar. Opcional, pero da rejugabilidad." },
+  ] },
+  { id: "onepager", campos: [
+    { k: "ambientacion", label: "Ambientación", largo: true,
+      desc: "Tu mundo en dos frases, tal como se lo contarías a alguien que no sabe nada del juego." },
+    { k: "core_loop", label: "Core loop", lineas: true, ph: "Un paso por línea",
+      desc: "Lo que hace el jugador una y otra vez, minuto a minuto. Por ejemplo: explorar → encontrar recursos → mejorar el equipo → llegar más lejos." },
+    { k: "usp", label: "Qué lo hace único", lineas: true, ph: "Una idea por línea",
+      desc: "USP (Unique Selling Point): las dos o tres cosas que distinguen tu juego de los demás del mismo género." },
+    { k: "publico", label: "Público objetivo",
+      desc: "Para quién es el juego: edad y tipo de jugador (casual, competitivo, fan de las historias, del terror…)." },
+    { k: "referencias", label: "Juegos de referencia", repite: 3, rotulo: "Referencia",
+      desc: "Juegos 2D reales que te inspiran y qué quieres tomar de cada uno.", campos: [
+        { k: "juego", label: "Juego", desc: "El nombre del juego." },
+        { k: "por_que", label: "Qué tomas de él", desc: "La mecánica, el estilo visual, el ritmo o el tono que te interesa." },
+      ] },
+    { k: "estetica.paleta", label: "Paleta de color", colores: 6,
+      desc: "Entre 3 y 6 colores principales de tu juego. Pulsa el cuadrado para elegir cada color y ponle nombre y uso (fondos, personajes, interfaz, acentos…)." },
+    { k: "estetica.formas", label: "Formas", desc: "Cómo son las formas del juego: redondeadas y amables, angulosas y agresivas, orgánicas, geométricas…" },
+    { k: "estetica.interfaz", label: "Interfaz", desc: "Cómo se ve el HUD y los menús: minimalista, diegética (dentro del mundo), retro…" },
+    { k: "estetica.musica", label: "Música y sonido", desc: "Estilo musical, instrumentos y ambiente sonoro." },
+  ] },
+];
+
+// Campos de cada personaje (los extras dependen del tipo)
+const PJ_CAMPOS = [
+  { k: "nombre", label: "Nombre", desc: "Cómo se llama. Que suene al estilo de tu mundo." },
+  { k: "genero", label: "Género", lista: "generos-pj", ph: "él, ella, elle u otro",
+    desc: "Con qué pronombre se le nombra: él, ella, elle u otro que escribas tú." },
+  { k: "quien", label: "Quién es", largo: true, desc: "Su carácter en pocas palabras: cómo habla, cómo se comporta, alguna manía." },
+  { k: "aspecto", label: "Aspecto", largo: true,
+    desc: "Para el concept art: edad, complexión, ropa, colores y un rasgo que lo haga reconocible a distancia." },
+  { k: "aparenta", label: "Aparenta", desc: "Lo que muestra a los demás, aunque no sea verdad." },
+  { k: "quiere", label: "Quiere", desc: "Su objetivo concreto en la historia." },
+  { k: "oculta", label: "Oculta", desc: "Un secreto o una intención que no confiesa." },
+];
+const PJ_EXTRA = {
+  protagonistas: [
+    { k: "eres", label: "Lo que es", desc: "Su oficio o su don. Mejor si tiene dos caras: algo que le ayuda y a la vez le complica la vida." },
+    { k: "pesa", label: "Lo que le pesa", desc: "Su pasado o su herida: lo que le frena o le persigue." },
+    { k: "buscas", label: "Lo que busca", desc: "Su deseo profundo, lo que de verdad necesita (a veces distinto de lo que quiere)." },
+    { k: "habilidad", label: "Habilidad en el juego", desc: "Cómo se traduce el personaje en mecánicas: qué puede hacer el jugador gracias a él." },
+  ],
+  aliados: [
+    { k: "relacion", label: "Relación", desc: "Qué le une al protagonista y qué podría romper esa relación." },
+  ],
+  enemigos: [
+    { k: "relacion", label: "Relación", desc: "Su relación con el protagonista y con las amenazas del mundo." },
+    { k: "combate", label: "Cómo se le enfrenta", desc: "Cómo se le vence en el juego: combate de jefe, mecánica especial, puzle, diálogo, sigilo…" },
+  ],
+};

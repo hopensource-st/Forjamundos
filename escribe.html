@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forjamundos · Escribe tú</title>
+<meta name="description" content="Escribe la historia y el One Pager de tu videojuego 2D.">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body data-page="escribe">
+<main>
+  <header>
+    <h1>Forjamundos · Escribe tú</h1>
+    <p>Tú creas el mundo, los personajes y la trama; Forjamundos lo ordena en tu One Pager y te propone títulos y frases gancho.</p>
+    <p class="nav"><a href="index.html">← Que la IA me proponga una historia</a></p>
+  </header>
+
+  <details id="clave-box">
+    <summary>0 · Tu clave de Groq (gratis)</summary>
+    <p class="ayuda">Solo hace falta para que la IA te proponga títulos y frases gancho; todo lo demás funciona sin clave.
+      Si no tienes: entra en <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>,
+      inicia sesión (Google, GitHub o correo), pulsa <em>Create API Key</em> y pégala aquí.</p>
+    <input id="clave" type="password" placeholder="gsk_…" autocomplete="off" aria-label="Clave de Groq">
+    <p class="ayuda" style="margin-top:8px"><label><input id="recordar" type="checkbox" style="width:auto"> Recordar la clave en este navegador (no lo marques en un ordenador compartido)</label></p>
+  </details>
+
+  <section>
+    <h2><span class="num">1</span> Jugabilidad <span class="cuenta" data-group="generos"></span></h2>
+    <p class="ayuda">Hasta 3 géneros, o escribe el tuyo.</p>
+    <div class="chips" id="generos"></div>
+    <input class="otro" data-group="generos" placeholder="Otro: escríbelo tú (cuenta como una de las 3)">
+  </section>
+
+  <section>
+    <h2><span class="num">2</span> Estética <span class="cuenta" data-group="esteticas"></span></h2>
+    <p class="ayuda">Hasta 3. Pasa el ratón por encima de cada una para ver qué es.</p>
+    <div class="chips" id="esteticas"></div>
+    <div id="pais-box" hidden>
+      <label class="campo" style="margin-top:10px">¿Qué país o cultura? <input id="pais" placeholder="Mi ascendencia es…"></label>
+    </div>
+    <input class="otro" data-group="esteticas" placeholder="Otra: escríbela tú (cuenta como una de las 3)">
+  </section>
+
+  <section>
+    <h2><span class="num">3</span> Temática y tono <span class="cuenta" data-group="tematicas"></span></h2>
+    <p class="ayuda">Hasta 3 temáticas, o escribe la tuya.</p>
+    <div class="chips" id="tematicas"></div>
+    <input class="otro" data-group="tematicas" placeholder="Otra: escríbela tú (cuenta como una de las 3)">
+    <label class="campo" style="margin-top:16px">Tono
+      <select id="tono">
+        <option value="amable">Amable: calidez, humor, problemas pequeños</option>
+        <option value="drama">Drama: tensión y peligro reales</option>
+        <option value="melancolico">Melancólico: pérdida, nostalgia, belleza triste</option>
+        <option value="oscuro">Oscuro: miedo, pérdida, decisiones con precio</option>
+      </select>
+    </label>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span> Enfoque de worldbuilding <span class="cuenta" data-group="enfoques"></span></h2>
+    <p class="ayuda">Desde dónde vas a construir tu mundo. Hasta 3; pasa el ratón por encima para ver el método y ejemplos.</p>
+    <div class="chips" id="enfoques"></div>
+    <input class="otro" data-group="enfoques" placeholder="Otro: escríbelo tú (cuenta como uno de los 3)">
+  </section>
+
+  <div id="escribe">
+    <section>
+      <h2><span class="num">5</span> El mundo</h2>
+      <p class="ayuda">Dónde ocurre tu juego y qué está en conflicto. Pasa el ratón por cada apartado (ⓘ) para ver qué poner.
+        Rellena lo que quieras: lo que dejes vacío no sale en el documento.</p>
+      <div id="campos-mundo"></div>
+    </section>
+
+    <section>
+      <h2><span class="num">6</span> Personajes</h2>
+      <p class="ayuda">Elige cuántos hay de cada tipo y dales vida. Pulsa en cada ficha para abrirla.</p>
+      <div class="fila">
+        <label>Protagonistas (1–4) <input id="n-protagonistas" type="number" min="1" max="4"></label>
+        <label>Aliados (0–6) <input id="n-aliados" type="number" min="0" max="6"></label>
+        <label>Enemigos (0–6) <input id="n-enemigos" type="number" min="0" max="6"></label>
+      </div>
+      <div id="fichas"></div>
+      <datalist id="generos-pj"><option value="él"><option value="ella"><option value="elle"></datalist>
+    </section>
+
+    <section>
+      <h2><span class="num">7</span> Trama</h2>
+      <p class="ayuda">La historia en introducción, nudo y desenlace, ligada a lo que hace el jugador.</p>
+      <div id="campos-trama"></div>
+    </section>
+
+    <section>
+      <h2><span class="num">8</span> Diseño del juego</h2>
+      <p class="ayuda">Lo que va en el One Pager además de la historia.</p>
+      <div id="campos-onepager"></div>
+    </section>
+  </div>
+
+  <section>
+    <h2><span class="num">9</span> Títulos y frases gancho</h2>
+    <p class="ayuda">Cuando tengas tu historia, la IA lee lo que has escrito y te propone títulos, loglines y frases para el tráiler.
+      No cambia nada de lo tuyo.</p>
+    <div class="acciones">
+      <button class="primario" id="generar" type="button">Proponer títulos y frases gancho</button>
+      <button class="sec" id="borrar" type="button">Empezar de cero</button>
+    </div>
+    <p class="estado" role="status"></p>
+  </section>
+
+  <section id="resultado" hidden>
+    <p class="ayuda">Así queda tu One Pager. Se actualiza mientras escribes, y también puedes corregir aquí cualquier texto.</p>
+    <p class="estado" role="status"></p>
+    <article id="documento"></article>
+    <div class="barra fin">
+      <button class="sec" id="completar" type="button" hidden></button>
+    </div>
+    <div class="barra fin">
+      <span>Descargar:</span>
+      <button class="sec" id="word" type="button">Word</button>
+      <button class="sec" id="md" type="button">Markdown</button>
+      <button class="sec" id="pdf" type="button">PDF / imprimir</button>
+    </div>
+  </section>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
