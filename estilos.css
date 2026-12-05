@@ -100,3 +100,9 @@ details.ficha summary { font-weight: 600; }
 .muestra.vacio { opacity: .35; border-style: dashed; }
 .quitar { padding: 4px 10px !important; }
 @media (max-width: 560px) { .color-fila { grid-template-columns: 44px 1fr auto; } .color-fila input:nth-child(3) { grid-column: 2 / 4; } }
+.otro-fila { display: flex; gap: 8px; margin-top: 10px; }
+.otro-fila .otro { margin-top: 0; }
+.chip.propia::after { content: " ×"; }
+.grupo-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.grupo-cabeza label { margin: 0; }
+.cuantos { width: 5em; margin-left: 4px; }

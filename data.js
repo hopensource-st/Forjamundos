@@ -145,8 +145,9 @@ function drawCards(n) {
 
 // ---------- Página «Escribe tú» (escribe.html): campos que rellena el estudiante ----------
 // k: clave en el documento (con puntos para anidar); desc: ayuda al pasar el ratón; largo: caja grande;
-// lineas: un elemento por línea; repite: tarjetas repetidas (raiz: el campo va en la sección; solo: solo en esa tarjeta);
-// colores: paleta con selector de color. Los títulos y ayudas de cada sección están en escribe.html.
+// lineas: un elemento por línea; repite: número fijo de tarjetas (raiz: el campo va en la sección; solo: solo en esa
+// tarjeta); cantidad: [al empezar, máximo] tarjetas, que el estudiante elige;
+// colores: [al empezar, máximo] colores con selector de color. Los títulos y ayudas de cada sección están en escribe.html.
 const TALLER = [
   { id: "mundo", campos: [
     { k: "nombre", label: "Nombre del mundo", ph: "Por ejemplo: Brumal",
@@ -163,7 +164,7 @@ const TALLER = [
       desc: "Qué se pierde si nadie hace nada. Cuanto más personal para el protagonista, mejor." },
     { k: "secreto", label: "Secreto",
       desc: "Una verdad oculta del mundo que el jugador descubrirá durante la partida." },
-    { k: "lugares", label: "Lugares", repite: 4, rotulo: "Lugar",
+    { k: "lugares", label: "Lugares", cantidad: [2, 12], rotulo: "Lugar",
       desc: "Las zonas jugables: niveles, regiones o escenarios. Cada una con su ambiente y su propio reto.", campos: [
         { k: "nombre", label: "Nombre", desc: "Cómo se llama esta zona." },
         { k: "descripcion", label: "Descripción", desc: "Qué se ve, se oye y se siente al llegar. Piensa en el concept art." },
@@ -202,12 +203,12 @@ const TALLER = [
       desc: "USP (Unique Selling Point): las dos o tres cosas que distinguen tu juego de los demás del mismo género." },
     { k: "publico", label: "Público objetivo",
       desc: "Para quién es el juego: edad y tipo de jugador (casual, competitivo, fan de las historias, del terror…)." },
-    { k: "referencias", label: "Juegos de referencia", repite: 3, rotulo: "Referencia",
+    { k: "referencias", label: "Juegos de referencia", cantidad: [2, 8], rotulo: "Referencia",
       desc: "Juegos 2D reales que te inspiran y qué quieres tomar de cada uno.", campos: [
         { k: "juego", label: "Juego", desc: "El nombre del juego." },
         { k: "por_que", label: "Qué tomas de él", desc: "La mecánica, el estilo visual, el ritmo o el tono que te interesa." },
       ] },
-    { k: "estetica.paleta", label: "Paleta de color", colores: 6,
+    { k: "estetica.paleta", label: "Paleta de color", colores: [4, 12],
       desc: "Entre 3 y 6 colores principales de tu juego. Pulsa el cuadrado para elegir cada color y ponle nombre y uso (fondos, personajes, interfaz, acentos…)." },
     { k: "estetica.formas", label: "Formas", desc: "Cómo son las formas del juego: redondeadas y amables, angulosas y agresivas, orgánicas, geométricas…" },
     { k: "estetica.interfaz", label: "Interfaz", desc: "Cómo se ve el HUD y los menús: minimalista, diegética (dentro del mundo), retro…" },

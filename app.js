@@ -7,7 +7,6 @@ const API = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";  // ponytail: modelo fijo; cambiarlo aquí si Groq lo retira
 const KEY = "forjamundos-clave";      // la misma que usa prueba.html
 const STORE = TALLER_PAGE ? "forjamundos-escribe" : "forjamundos-estado";
-const MAX = 3;                        // opciones por categoría, contando la escrita a mano
 const GROUPS = { generos: GENEROS, esteticas: ESTETICAS, tematicas: TEMATICAS, enfoques: ENFOQUES };
 const ROLES = { protagonistas: ["Protagonista", 1, 4], aliados: ["Aliado", 0, 6], enemigos: ["Enemigo", 0, 6] };
 
@@ -18,9 +17,10 @@ const el = (tag, props = {}) => Object.assign(document.createElement(tag), props
 
 const blank = () => ({
   sel: { generos: [], esteticas: [], tematicas: [], enfoques: [] },
-  otro: { generos: "", esteticas: "", tematicas: "", enfoques: "" },
+  propias: { generos: [], esteticas: [], tematicas: [], enfoques: [] },  // opciones escritas por el estudiante
   pais: "", tono: "drama", idea: "",
   counts: { protagonistas: 1, aliados: 2, enemigos: 2 },
+  cantidades: {},  // «Escribe tú»: cuántas tarjetas de lugares, referencias y colores (por ruta)
   fichas: { protagonistas: [], aliados: [], enemigos: [] },  // { nombre, genero, otro, desc }; vacío = aleatorio
   results: {},
 });
@@ -30,11 +30,15 @@ if (state.nombres) {  // estado guardado por la versión anterior, que solo ped�
   for (const role of Object.keys(ROLES)) state.fichas[role] = (state.nombres[role] || []).map(nombre => ({ nombre }));
   delete state.nombres;
 }
+if (state.otro) {  // versión anterior: una sola opción propia por categoría
+  for (const [id, text] of Object.entries(state.otro)) if (text.trim()) state.propias[id] = [text.trim()];
+  delete state.otro;
+}
 for (const [id, options] of Object.entries(GROUPS))  // opciones guardadas que ya no existen (p. ej., renombradas)
   state.sel[id] = state.sel[id].filter(n => options.some(o => o.nombre === n));
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
 
-const choices = id => [...state.sel[id], state.otro[id].trim()].filter(Boolean);
+const choices = id => [...state.sel[id], ...state.propias[id]];
 
 // ---------- formulario ----------
 
@@ -51,9 +55,18 @@ function buildForm() {
       };
       box.append(chip);
     }
+    // opciones propias: se escriben y se añaden con Enter o con el botón; cada una queda como etiqueta con ×
     const other = document.querySelector(`.otro[data-group=${id}]`);
-    other.value = state.otro[id];
-    other.oninput = () => { state.otro[id] = other.value; changed(); };
+    const addOwn = () => {
+      const text = other.value.trim();
+      if (text && !choices(id).includes(text)) state.propias[id].push(text);
+      other.value = "";
+      changed();
+    };
+    other.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addOwn(); } };
+    const row = el("div", { className: "otro-fila" });
+    other.replaceWith(row);
+    row.append(other, el("button", { type: "button", className: "sec", textContent: "Añadir", onclick: addOwn }));
   }
   for (const id of ["pais", "idea", "tono"].filter(id => $("#" + id))) {
     $("#" + id).value = state[id];
@@ -111,10 +124,32 @@ function groupHead(f) {
   return head;
 }
 
-function paletteEl(f, path) {
+// grupo con selector «¿Cuántos?» ([al empezar, máximo]); al cambiarlo se rehacen sus tarjetas.
+// Lo escrito en las tarjetas que se quitan se guarda por si se vuelve a subir el número.
+function countedGroup(f, path, [initial, max], makeItem) {
   const box = el("div", { className: "grupo" });
-  box.append(groupHead(f));
-  for (let i = 0; i < f.colores; i++) {
+  const items = el("div");
+  state.cantidades[path] ??= initial;
+  const input = el("input", { type: "number", min: 0, max, value: state.cantidades[path], className: "cuantos" });
+  input.setAttribute("aria-label", `Cuántos: ${f.label.toLowerCase()}`);
+  const draw = () => {
+    items.replaceChildren(...Array.from({ length: state.cantidades[path] }, (_, i) => makeItem(i)));
+    syncForm();
+  };
+  input.oninput = () => {
+    state.cantidades[path] = Math.min(max, Math.max(0, Number(input.value) || 0));
+    draw(); save(); render();
+  };
+  const head = el("div", { className: "grupo-cabeza" });
+  head.append(groupHead(f), el("label", { className: "rotulo", textContent: "¿Cuántos? " }));
+  head.lastChild.append(input);
+  box.append(head, items);
+  draw();
+  return box;
+}
+
+function paletteEl(f, path) {
+  return countedGroup(f, path, f.colores, i => {
     const row = el("div", { className: "color-fila" });
     const color = el("input", { type: "color", className: "muestra" });
     color.dataset.field = `${path}.${i}.hex`;
@@ -126,9 +161,8 @@ function paletteEl(f, path) {
     const clear = el("button", { type: "button", className: "sec quitar", textContent: "×", title: "Quitar este color" });
     clear.onclick = () => { setPath(`${path}.${i}`, { hex: "", nombre: "", uso: "" }); save(); render(); };
     row.append(color, name, uso, clear);
-    box.append(row);
-  }
-  return box;
+    return row;
+  });
 }
 
 function fieldsEl(campos, base) {
@@ -136,16 +170,17 @@ function fieldsEl(campos, base) {
   for (const f of campos) {
     const path = [base, f.k].join(".");
     if (f.colores) { out.push(paletteEl(f, path)); continue; }
-    if (!f.repite) { out.push(fieldEl(f, path)); continue; }
-    const box = el("div", { className: "grupo" });
-    box.append(groupHead(f));
-    for (let i = 0; i < f.repite; i++) {
-      const card = el("fieldset", { className: "ficha" });
-      card.append(el("legend", { textContent: f.rotulos?.[i] || `${f.rotulo} ${i + 1}` }));
+    if (!f.repite && !f.cantidad) { out.push(fieldEl(f, path)); continue; }
+    const card = i => {
+      const c = el("fieldset", { className: "ficha" });
+      c.append(el("legend", { textContent: f.rotulos?.[i] || `${f.rotulo} ${i + 1}` }));
       for (const sub of f.campos.filter(sub => sub.solo === undefined || sub.solo === i))
-        card.append(fieldEl(sub, sub.raiz ? `${base}.${sub.k}` : `${path}.${i}.${sub.k}`));
-      box.append(card);
-    }
+        c.append(fieldEl(sub, sub.raiz ? `${base}.${sub.k}` : `${path}.${i}.${sub.k}`));
+      return c;
+    };
+    if (f.cantidad) { out.push(countedGroup(f, path, f.cantidad, card)); continue; }
+    const box = el("div", { className: "grupo" });
+    box.append(groupHead(f), ...Array.from({ length: f.repite }, (_, i) => card(i)));
     out.push(box);
   }
   return out;
@@ -197,15 +232,18 @@ function syncForm() {
 
 function changed() {
   for (const id of Object.keys(GROUPS)) {
-    const full = choices(id).length >= MAX;
-    for (const chip of document.getElementById(id).children) {
-      const on = state.sel[id].includes(chip.textContent);
-      chip.setAttribute("aria-pressed", on);
-      chip.disabled = !on && full;
+    const box = document.getElementById(id);
+    box.querySelectorAll(".propia").forEach(chip => chip.remove());
+    for (const chip of box.children) chip.setAttribute("aria-pressed", state.sel[id].includes(chip.textContent));
+    for (const text of state.propias[id]) {
+      const chip = el("button", { type: "button", className: "chip propia", textContent: text, title: "Quitar" });
+      chip.setAttribute("aria-pressed", true);
+      chip.setAttribute("aria-label", `${text} (quitar)`);
+      chip.onclick = () => { state.propias[id] = state.propias[id].filter(t => t !== text); changed(); };
+      box.append(chip);
     }
-    const other = document.querySelector(`.otro[data-group=${id}]`);
-    other.disabled = !other.value && full;
-    document.querySelector(`.cuenta[data-group=${id}]`).textContent = `${choices(id).length}/${MAX}`;
+    const n = choices(id).length;
+    document.querySelector(`.cuenta[data-group=${id}]`).textContent = n ? `${n} ${n === 1 ? "elegida" : "elegidas"}` : "";
   }
   $("#pais-box").hidden = !state.sel.esteticas.includes(PAIS);
   save();
@@ -573,6 +611,8 @@ function blocks(R = state.results) {
   const section = (id, ...segs) => { const b = add("h2", ...segs); if (b) b.regen = REGEN[id]; };
   // si falta el texto editable de un título, se usa el rótulo fijo
   const heading = (type, label, val) => val.t ? add(type, `${label}: `, val) : add(type, label);
+  // en «Escribe tú» solo se muestran las tarjetas que ha pedido el estudiante (las demás se guardan)
+  const upto = (path, x) => list(x).slice(0, TALLER_PAGE ? state.cantidades[path] : undefined);
 
   add("h1", Array.isArray(o.titulos) && o.titulos[0] ? v("onepager", "titulos", 0) : m.nombre ? v("mundo", "nombre") : "Mi juego");
   add("p", ...[["Jugabilidad", choices("generos")], ["Estética", choices("esteticas").map(n => n === PAIS ? `inspirada en ${state.pais || "un país"}` : n)],
@@ -584,14 +624,16 @@ function blocks(R = state.results) {
     add("h3", "Títulos propuestos"); items("onepager", "titulos");
     add("h3", "Frase gancho (logline)"); items("onepager", "loglines");
     add("h3", "Juegos de referencia");
-    list(o.referencias).forEach((r, i) => r?.juego
+    upto("onepager.referencias", o.referencias).forEach((r, i) => r?.juego
       ? add("li", { ...v("onepager", "referencias", i, "juego"), b: true }, ": ", v("onepager", "referencias", i, "por_que"))
       : add("li", v("onepager", "referencias", i)));
     add("h3", "Estética");
     const paleta = o.estetica && (o.estetica.paleta = colorList(o.estetica.paleta));
-    if (Array.isArray(paleta) && paleta.some(c => str(c?.hex).trim() || str(c?.nombre).trim())) {  // muestras de color; si no hay códigos de color, la paleta queda como texto
+    const colores = upto("onepager.estetica.paleta", paleta);
+    // muestras de color; si no hay códigos de color, la paleta queda como texto
+    if (Array.isArray(paleta) && colores.some(c => str(c?.hex).trim() || str(c?.nombre).trim())) {
       add("p", { t: "Paleta:", b: true });
-      paleta.forEach((c, i) => {
+      colores.forEach((c, i) => {
         const raw = str(c?.hex).trim();
         const hex = /^#?[0-9a-f]{6}$/i.test(raw) && "#" + raw.replace("#", "").toUpperCase();
         const nombre = v("onepager", "estetica", "paleta", i, "nombre"), uso = v("onepager", "estetica", "paleta", i, "uso");
@@ -616,7 +658,7 @@ function blocks(R = state.results) {
     kv("Amenaza vigente", v("mundo", "amenaza_vigente")); kv("Amenaza al acecho", v("mundo", "amenaza_acecho"));
     kv("Qué está en juego", v("mundo", "en_juego")); kv("Secreto", v("mundo", "secreto"));
     add("h3", "Lugares");
-    list(m.lugares).forEach((l, i) => l?.nombre
+    upto("mundo.lugares", m.lugares).forEach((l, i) => l?.nombre
       ? add("li", { ...v("mundo", "lugares", i, "nombre"), b: true }, ": ", v("mundo", "lugares", i, "descripcion"),
           " ", { t: "Reto:", i: true }, " ", v("mundo", "lugares", i, "reto"))
       : add("li", v("mundo", "lugares", i)));
