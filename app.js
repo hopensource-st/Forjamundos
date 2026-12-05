@@ -389,6 +389,30 @@ const list = x => Array.isArray(x) ? x : x ? [x] : [];
 const str = x => x == null ? "" : typeof x === "object" ? Object.values(x).map(str).join(". ") : String(x);
 const ORDER = Object.keys(PARTS);
 
+// La IA no siempre devuelve la paleta como se le pide ([{ nombre, hex, uso }]): a veces son frases
+// («Óxido (#8A4B2E): fondos»), un objeto { nombre: hex } o un único texto. Si hay al menos 2 códigos, se pasa
+// al formato pedido; si no, se deja como estaba y se muestra como texto.
+const HEX = /#[0-9a-f]{6}\b|\b(?=[a-f]*\d)[0-9a-f]{6}\b/i;  // sin «#», exige algún número (para no confundir palabras)
+function colorList(x) {
+  const one = (c, key = "") => {
+    const isObj = c && typeof c === "object";
+    const text = isObj ? Object.values(c).map(str).join(" · ") : str(c);
+    const hex = text.match(HEX)?.[0];
+    if (!hex) return null;
+    if (isObj) {
+      const other = Object.values(c).map(str).find(val => !HEX.test(val)) || "";
+      return { nombre: str(c.nombre ?? c.name ?? (key || other)), hex, uso: str(c.uso ?? c.use ?? "") };
+    }
+    const [nombre = "", ...uso] = text.replace(hex, "").split(/[():·–]+|\s-\s|\spara\s/).map(t => t.trim()).filter(Boolean);
+    return key ? { nombre: key, hex, uso: [nombre, ...uso].join(", ") } : { nombre, hex, uso: uso.join(", ") };
+  };
+  const items = Array.isArray(x) ? x.map(c => one(c))
+    : x && typeof x === "object" ? Object.entries(x).map(([k, c]) => one(c, k))
+    : str(x).split(/[;\n]|,(?![^(]*\))|\sy\s(?=[^,;]*#[0-9a-f]{6})/i).map(t => one(t));
+  const ok = items.filter(Boolean);
+  return ok.length >= 2 ? ok : x;
+}
+
 function blocks() {
   const R = state.results;
   const { mundo: m = {}, personajes: p = {}, trama: t = {}, onepager: o = {} } = R;
@@ -418,8 +442,8 @@ function blocks() {
       ? add("li", { ...v("onepager", "referencias", i, "juego"), b: true }, ": ", v("onepager", "referencias", i, "por_que"))
       : add("li", v("onepager", "referencias", i)));
     add("h3", "Estética");
-    const paleta = o.estetica?.paleta;
-    if (Array.isArray(paleta)) {  // muestras de color; los documentos antiguos traen la paleta como texto
+    const paleta = o.estetica && (o.estetica.paleta = colorList(o.estetica.paleta));
+    if (Array.isArray(paleta)) {  // muestras de color; si no hay códigos de color, la paleta queda como texto
       add("p", { t: "Paleta:", b: true });
       paleta.forEach((c, i) => {
         const raw = str(c?.hex).trim();
