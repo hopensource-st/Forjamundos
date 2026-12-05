@@ -46,8 +46,10 @@
   .otro { margin-top: 10px; }
   .fila { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .fila label, .campo { display: block; font-size: .9rem; color: var(--quiet); }
-  #nombres { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; margin-top: 16px; }
-  #nombres label { font-size: .9rem; color: var(--quiet); }
+  .ficha { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; display: grid; gap: 8px; }
+  .ficha strong { font-size: .9rem; color: var(--quiet); font-weight: 600; }
+  .ficha-fila { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+  [hidden] { display: none !important; }
   .acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 20px; }
   button.primario, button.sec { font: inherit; border-radius: 8px; padding: 10px 18px; cursor: pointer; }
   button.primario { background: var(--accent); color: var(--accent-ink); border: 0; font-weight: 600; }
@@ -64,14 +66,21 @@
   #documento h3 { font-size: 1.05rem; margin: 1.25rem 0 .25rem; }
   #documento h4 { font-size: 1rem; margin: 1rem 0 .25rem; color: var(--accent); }
   #documento ul { margin: .25rem 0; padding-left: 1.25rem; }
+  .editable { border-radius: 4px; outline: 1px dashed transparent; outline-offset: 1px; }
+  .editable:hover, .editable:focus { outline-color: var(--accent); background: var(--accent-soft); }
+  .editable:empty::before { content: "…"; color: var(--quiet); }
+  #documento .regen { float: right; font-size: .8rem; padding: 3px 10px; font-weight: 400; }
+  .barra.fin { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .barra.fin:has(> [hidden]:only-child) { display: none; }
   #tip { position: absolute; z-index: 10; max-width: min(360px, calc(100vw - 16px)); background: var(--ink); color: var(--bg);
          padding: 10px 12px; border-radius: 8px; font-size: .88rem; line-height: 1.45; white-space: pre-line;
          box-shadow: 0 4px 16px rgb(0 0 0 / .2); pointer-events: none; }
   a { color: var(--accent); }
-  @media (max-width: 560px) { .fila { grid-template-columns: 1fr; } header h1 { font-size: 1.8rem; } }
+  @media (max-width: 560px) { .fila, .ficha-fila { grid-template-columns: 1fr; } header h1 { font-size: 1.8rem; } }
   @media print {
     body { background: #fff; color: #000; }
-    main > :not(#resultado), #resultado .barra, #resultado .estado { display: none !important; }
+    main > :not(#resultado), #resultado .barra, #resultado .estado, #resultado .ayuda, .regen { display: none !important; }
+    .editable { outline: 0 !important; background: none !important; }
     #resultado { border: 0; padding: 0; margin: 0; }
     #documento h4 { color: #000; }
   }
@@ -119,6 +128,7 @@
       <select id="tono">
         <option value="amable">Amable: calidez, humor, problemas pequeños</option>
         <option value="drama">Drama: tensión y peligro reales</option>
+        <option value="melancolico">Melancólico: pérdida, nostalgia, belleza triste</option>
         <option value="oscuro">Oscuro: miedo, pérdida, decisiones con precio</option>
       </select>
     </label>
@@ -126,11 +136,11 @@
 
   <section>
     <h2><span class="num">4</span> Personajes</h2>
-    <p class="ayuda">Cuántos quieres de cada tipo. Escribe sus nombres o déjalos en blanco para que se inventen.</p>
+    <p class="ayuda">Cuántos quieres de cada tipo. Si quieres, fija su nombre, su género y una descripción; lo que dejes en blanco se inventa.</p>
     <div class="fila">
       <label>Protagonistas (1–4) <input id="n-protagonistas" type="number" min="1" max="4"></label>
       <label>Aliados (0–6) <input id="n-aliados" type="number" min="0" max="6"></label>
-      <label>Enemigos (1–6) <input id="n-enemigos" type="number" min="1" max="6"></label>
+      <label>Enemigos (0–6) <input id="n-enemigos" type="number" min="0" max="6"></label>
     </div>
     <div id="nombres"></div>
   </section>
@@ -143,9 +153,9 @@
   </section>
 
   <section>
-    <h2><span class="num">6</span> Tu idea (opcional)</h2>
-    <p class="ayuda">Si ya tienes algo en mente, cuéntalo en una o dos frases.</p>
-    <textarea id="idea" rows="3" placeholder="Por ejemplo: una bibliotecaria que puede entrar en los libros que restaura…"></textarea>
+    <h2><span class="num">6</span> Tu guion (opcional) <span class="cuenta" id="cuenta-idea"></span></h2>
+    <p class="ayuda">Pega tu guion o cuenta tu idea, aunque sea en una frase. Forjamundos lo respetará y lo desarrollará.</p>
+    <textarea id="idea" rows="8" maxlength="4000" placeholder="Por ejemplo: una bibliotecaria que puede entrar en los libros que restaura…"></textarea>
     <div class="acciones">
       <button class="primario" id="generar" type="button">Forjar mi historia</button>
       <button class="sec" id="borrar" type="button">Empezar de cero</button>
@@ -154,21 +164,19 @@
   </section>
 
   <section id="resultado" hidden>
-    <div class="barra">
+    <p class="ayuda">Haz clic en cualquier texto para corregirlo: se guarda solo y se usa al descargar y al rehacer las demás partes.
+      «Rehacer» vuelve a escribir solo esa sección (y se pierde lo que hubieras corregido en ella).</p>
+    <p class="estado" role="status"></p>
+    <article id="documento"></article>
+    <div class="barra fin">
+      <button class="sec" id="completar" type="button" hidden></button>
+    </div>
+    <div class="barra fin">
       <span>Descargar:</span>
       <button class="sec" id="word" type="button">Word</button>
       <button class="sec" id="md" type="button">Markdown</button>
       <button class="sec" id="pdf" type="button">PDF / imprimir</button>
     </div>
-    <div class="barra" style="margin-top:8px">
-      <span>Rehacer:</span>
-      <button class="sec" type="button" data-regen="mundo">Mundo</button>
-      <button class="sec" type="button" data-regen="personajes">Personajes</button>
-      <button class="sec" type="button" data-regen="trama">Trama</button>
-      <button class="sec" type="button" data-regen="onepager">One Pager</button>
-    </div>
-    <p class="estado" role="status"></p>
-    <article id="documento"></article>
   </section>
 </main>
 <div id="tip" role="tooltip" hidden></div>

@@ -7,7 +7,7 @@ const KEY = "forjamundos-clave";      // la misma que usa prueba.html
 const STORE = "forjamundos-estado";
 const MAX = 3;                        // opciones por categoría, contando la escrita a mano
 const GROUPS = { generos: GENEROS, esteticas: ESTETICAS, tematicas: TEMATICAS, enfoques: ENFOQUES };
-const ROLES = { protagonistas: ["Protagonista", 1, 4], aliados: ["Aliado", 0, 6], enemigos: ["Enemigo", 1, 6] };
+const ROLES = { protagonistas: ["Protagonista", 1, 4], aliados: ["Aliado", 0, 6], enemigos: ["Enemigo", 0, 6] };
 
 const $ = s => document.querySelector(s);
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -19,11 +19,17 @@ const blank = () => ({
   otro: { generos: "", esteticas: "", tematicas: "", enfoques: "" },
   pais: "", tono: "drama", idea: "",
   counts: { protagonistas: 1, aliados: 2, enemigos: 2 },
-  nombres: { protagonistas: [], aliados: [], enemigos: [] },
+  fichas: { protagonistas: [], aliados: [], enemigos: [] },  // { nombre, genero, otro, desc }; vacío = aleatorio
   results: {},
 });
 let state = blank();
 try { state = { ...state, ...JSON.parse(localStorage.getItem(STORE)) }; } catch {}
+if (state.nombres) {  // estado guardado por la versión anterior, que solo pedía nombres
+  for (const role of Object.keys(ROLES)) state.fichas[role] = (state.nombres[role] || []).map(nombre => ({ nombre }));
+  delete state.nombres;
+}
+for (const [id, options] of Object.entries(GROUPS))  // opciones guardadas que ya no existen (p. ej., renombradas)
+  state.sel[id] = state.sel[id].filter(n => options.some(o => o.nombre === n));
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
 
 const choices = id => [...state.sel[id], state.otro[id].trim()].filter(Boolean);
@@ -49,8 +55,9 @@ function buildForm() {
   }
   for (const id of ["pais", "idea", "tono"]) {
     $("#" + id).value = state[id];
-    $("#" + id).oninput = e => { state[id] = e.target.value; save(); };
+    $("#" + id).oninput = e => { state[id] = e.target.value; save(); countIdea(); };
   }
+  countIdea();
   for (const role of Object.keys(ROLES)) {
     const input = $(`#n-${role}`);
     input.value = state.counts[role];
@@ -65,6 +72,11 @@ function buildForm() {
   $("#clave-box").open = !key.value;
   renderNames();
   changed();
+}
+
+function countIdea() {
+  const box = $("#idea");
+  $("#cuenta-idea").textContent = `${box.value.length}/${box.maxLength}`;
 }
 
 function changed() {
@@ -83,16 +95,32 @@ function changed() {
   save();
 }
 
+const GENEROS_PJ = [["", "Género: aleatorio"], ["él", "Él"], ["ella", "Ella"], ["elle", "Elle"], ["otro", "Otro…"]];
+
 function renderNames() {
   const box = $("#nombres");
   box.replaceChildren();
   for (const [role, [label]] of Object.entries(ROLES)) {
-    const names = state.nombres[role];
     for (let i = 0; i < state.counts[role]; i++) {
-      const input = el("input", { value: names[i] || "", placeholder: "Aleatorio" });
-      input.oninput = () => { names[i] = input.value; save(); };
-      box.append(el("label", { textContent: `${label} ${i + 1}` }), input);
-      input.setAttribute("aria-label", `Nombre de ${label.toLowerCase()} ${i + 1}`);
+      const f = state.fichas[role][i] ||= {};
+      const who = `${label.toLowerCase()} ${i + 1}`;
+      const field = (tag, key, props) => {
+        const input = el(tag, { value: f[key] || "", ...props });
+        input.setAttribute("aria-label", `${props["aria-label"]} de ${who}`);
+        input.oninput = () => { f[key] = input.value; other.hidden = f.genero !== "otro"; save(); };
+        return input;
+      };
+      const name = field("input", "nombre", { placeholder: "Nombre: aleatorio", "aria-label": "Nombre" });
+      const gender = field("select", "genero", { "aria-label": "Género" });
+      gender.append(...GENEROS_PJ.map(([value, text]) => el("option", { value, textContent: text })));
+      gender.value = f.genero || "";
+      const other = field("input", "otro", { placeholder: "Escribe el género", "aria-label": "Otro género", hidden: f.genero !== "otro" });
+      const desc = field("textarea", "desc", { rows: 2, placeholder: "Descripción libre (opcional): carácter, aspecto, historia…", "aria-label": "Descripción" });
+      const row = el("div", { className: "ficha-fila" });
+      row.append(name, gender, other);
+      const card = el("div", { className: "ficha" });
+      card.append(el("strong", { textContent: `${label} ${i + 1}` }), row, desc);
+      box.append(card);
     }
   }
 }
@@ -142,7 +170,7 @@ function brief() {
     `Temática: ${choices("tematicas").join(", ")}.`,
     `Tono: ${TONOS[state.tono]}`,
     choices("enfoques").length && `Enfoque de worldbuilding (constrúyelo así): ${choices("enfoques").map(n => describe(ENFOQUES, n)).join("; ")}.`,
-    state.idea.trim() && `Idea del estudiante: ${state.idea.trim()}`,
+    state.idea.trim() && `Guion o idea del estudiante (respétalo: es la base de la historia; desarrolla lo que falte sin contradecirlo):\n${state.idea.trim()}`,
   ].filter(Boolean).join("\n");
 }
 
@@ -175,23 +203,35 @@ Diseña el mundo del juego. Devuelve JSON con:
     prompt() {
       const m = state.results.mundo || {};
       const people = Object.entries(ROLES).flatMap(([role, [label]]) =>
-        Array.from({ length: state.counts[role] }, (_, i) => ({ label: `${label} ${i + 1}`, name: (state.nombres[role][i] || "").trim() })));
-      const fixed = people.filter(p => p.name).map(p => `${p.label}: ${p.name}`);
+        Array.from({ length: state.counts[role] }, (_, i) => {
+          const f = state.fichas[role][i] || {};
+          const genero = (f.genero === "otro" ? f.otro || "" : f.genero || "").trim();
+          const fixed = [
+            f.nombre?.trim() && `nombre «${f.nombre.trim()}»`,
+            genero && `género ${genero}${genero === "elle" ? " (usa lenguaje neutro: elle, -e)" : ""}`,
+            f.desc?.trim() && `descripción del estudiante: ${f.desc.trim()}`,
+          ].filter(Boolean);
+          return { label: `${label} ${i + 1}`, fixed: fixed.join("; ") };
+        }));
+      const fixed = people.filter(p => p.fixed).map(p => `- ${p.label}: ${p.fixed}`);
       return `${brief()}
 
 Mundo: ${m.nombre}. ${m.situacion} Amenaza vigente: ${m.amenaza_vigente} Amenaza al acecho: ${m.amenaza_acecho} Secreto: ${m.secreto}
 Estilo de nombres: ${m.estilo_nombres}
 
 Crea exactamente ${state.counts.protagonistas} protagonista(s), ${state.counts.aliados} aliado(s) y ${state.counts.enemigos} enemigo(s).
-${fixed.length ? `Nombres fijados por el estudiante (respétalos tal cual): ${fixed.join("; ")}. Los demás, invéntalos con el estilo de nombres del mundo.` : "Inventa todos los nombres con el estilo de nombres del mundo."}
+${fixed.length ? `Datos fijados por el estudiante (respeta nombres y géneros tal cual y construye el personaje a partir de su descripción, sin contradecirla):
+${fixed.join("\n")}
+Lo que no esté fijado, invéntalo; los nombres, con el estilo de nombres del mundo.` : "Inventa todos los nombres con el estilo de nombres del mundo."}
 
 ${cardLines(people.map(p => p.label), drawCards(people.length))}
 
 Devuelve JSON con tres listas (vacías si el número es 0), en el orden indicado:
+Cada personaje lleva además genero (él, ella, elle u otro; si es elle, descríbele en lenguaje neutro).
 - protagonistas: cada uno con nombre, quien (quién es y su carácter: cómo habla, una manía; menos de 25 palabras), aspecto (para el concept art: edad, complexión, ropa, colores y un rasgo reconocible; menos de 35 palabras), aparenta (lo que muestra a los demás), quiere, oculta (un secreto o una intención que no confiesa), eres (su oficio o su don, con dos caras), pesa (su pasado o su herida), buscas (su deseo) y habilidad (cómo se traduce en jugabilidad).
 - aliados: cada uno con nombre, quien, aspecto, aparenta, quiere, oculta y relacion (qué le une al protagonista y qué podría romperlo).
 - enemigos: cada uno con nombre, quien, aspecto, aparenta, quiere, oculta, relacion (con el protagonista y con las amenazas del mundo) y combate (cómo se le enfrenta en el juego: jefe, mecánica, puzle, diálogo...).
-El primer enemigo es el antagonista principal y está ligado a la amenaza vigente.
+${state.counts.enemigos ? "El primer enemigo es el antagonista principal y está ligado a la amenaza vigente." : "No hay enemigos: el conflicto viene del mundo, de la naturaleza o del propio protagonista."}
 Que sean muy distintos entre sí (edades, géneros, complexiones, orígenes) y que sus nombres no se parezcan (ni la misma inicial ni el mismo sonido).`;
     },
   },
@@ -200,7 +240,7 @@ Que sean muy distintos entre sí (edades, géneros, complexiones, orígenes) y q
     prompt() {
       const m = state.results.mundo || {}, p = state.results.personajes || {};
       const cast = ["protagonistas", "aliados", "enemigos"].flatMap(r => list(p[r]).map(c => `${c.nombre} (${r.slice(0, -1)}): quiere ${c.quiere}; oculta ${c.oculta}`));
-      const labels = ["Primer giro", "Segundo giro", "Final"];
+      const labels = ["Catalizador", "Primer punto de giro", "Segundo punto de giro", "Clímax"];
       return `${brief()}
 
 Mundo: ${m.nombre}. ${m.situacion} Amenaza vigente: ${m.amenaza_vigente} Amenaza al acecho: ${m.amenaza_acecho} En juego: ${m.en_juego} Secreto: ${m.secreto}
@@ -210,10 +250,13 @@ ${cast.join("\n")}
 
 ${cardLines(labels, drawCards(labels.length))}
 
-Escribe la trama del juego en tres actos, ligada a la jugabilidad. Devuelve JSON con:
+Escribe la trama del juego en introducción, nudo y desenlace, ligada a la jugabilidad. Devuelve JSON con:
 - premisa: la historia en 3 frases.
-- actos: lista de 3 actos, cada uno con titulo, resumen (3 o 4 frases), zonas (lista con nombres de lugares del mundo), reto_final (jefe, puzle o desafío que cierra el acto) y mecanica_nueva (qué aprende o desbloquea el jugador).
-- giros: lista de 2 o 3 giros de guion, cada uno con acto (en qué acto ocurre) y giro (1 o 2 frases; usa los secretos de los personajes y del mundo).
+- actos: lista de 3 partes (introducción, nudo y desenlace, en ese orden), cada una con titulo, resumen (3 o 4 frases), zonas (lista con nombres de lugares del mundo), reto_final (jefe, puzle o desafío que la cierra) y mecanica_nueva (qué aprende o desbloquea el jugador).
+- catalizador: el suceso de la introducción que rompe la normalidad y pone la historia en marcha (1 o 2 frases).
+- giro_1: el primer punto de giro, que cierra la introducción y lanza al protagonista al nudo (1 o 2 frases).
+- giro_2: el segundo punto de giro, que cierra el nudo y precipita el desenlace (1 o 2 frases; usa los secretos de los personajes y del mundo).
+- climax: el enfrentamiento o la decisión decisiva del desenlace (1 o 2 frases).
 - final: cómo termina la historia (2 frases).
 - final_alternativo: otro final posible según las decisiones o el desempeño del jugador (2 frases).`;
     },
@@ -226,9 +269,9 @@ Escribe la trama del juego en tres actos, ligada a la jugabilidad. Devuelve JSON
 
 Mundo: ${m.nombre}. ${m.situacion}
 Protagonista(s): ${list(p.protagonistas).map(c => `${c.nombre}, ${c.quien}`).join("; ")}
-Antagonista: ${list(p.enemigos)[0]?.nombre || ""}
+Antagonista: ${list(p.enemigos)[0]?.nombre || "ninguno (el conflicto viene del mundo o del protagonista)"}
 Premisa: ${t.premisa}
-Actos: ${list(t.actos).map(a => a.titulo).join(" / ")}
+Introducción, nudo y desenlace: ${list(t.actos).map(a => a.titulo).join(" / ")}
 
 Prepara el One Pager del juego. Devuelve JSON con:
 - titulos: lista de 5 títulos originales de estilos distintos (corto, descriptivo, poético, con juego de palabras, en inglés).
@@ -318,8 +361,12 @@ async function generate(ids) {
       save();
       render();
     }
-    status("¡Listo! Revisa el documento y descárgalo.");
-    $("#resultado").scrollIntoView({ behavior: "smooth" });
+    // las partes que vienen después se escribieron con la versión anterior de esta
+    const stale = ORDER.slice(ORDER.indexOf(ids[0]) + 1).filter(id => state.results[id] && !ids.includes(id));
+    status(stale.length
+      ? `¡Listo! Ojo: ${stale.map(id => PARTS[id].title).join(", ")} se basa en la versión anterior; rehazlo si quieres que encaje.`
+      : "¡Listo! Revisa el documento: puedes corregir cualquier texto y descargarlo al final.");
+    if (ids.length > 1) $("#resultado").scrollIntoView({ behavior: "smooth" });
   } catch (e) {
     status(e.message, true);
   }
@@ -335,90 +382,119 @@ function status(text, error = false) {
 }
 
 // ---------- documento: una lista de bloques que se pinta en pantalla, en Markdown y en Word ----------
+// Cada bloque es una lista de trozos { t, b (negrita), i (cursiva), path }. Los trozos con path son textos de la IA
+// que el estudiante puede corregir en pantalla: el cambio se escribe en state.results y llega a descargas y prompts.
 
 const list = x => Array.isArray(x) ? x : x ? [x] : [];
 const str = x => x == null ? "" : typeof x === "object" ? Object.values(x).map(str).join(". ") : String(x);
+const ORDER = Object.keys(PARTS);
 
 function blocks() {
-  const { mundo: m = {}, personajes: p = {}, trama: t = {}, onepager: o = {} } = state.results;
+  const R = state.results;
+  const { mundo: m = {}, personajes: p = {}, trama: t = {}, onepager: o = {} } = R;
   const out = [];
-  const add = (type, text) => { text = str(text).trim(); if (text) out.push({ type, text }); };
-  const kv = (k, v) => str(v).trim() && add("li", `**${k}:** ${str(v)}`);
+  const v = (...path) => ({ t: str(path.reduce((x, k) => x?.[k], R)).trim(), path: path.join(".") });
+  const add = (type, ...segs) => {
+    segs = segs.map(s => typeof s === "string" ? { t: s } : s).filter(s => s.t || s.path);
+    const editable = segs.filter(s => s.path);
+    if (editable.length ? editable.some(s => s.t) : segs.length) out.push({ type, segs });
+    return out.at(-1);
+  };
+  const kv = (k, val) => val.t && add("li", { t: `${k}:`, b: true }, " ", val);
+  const items = (...path) => list(path.reduce((x, k) => x?.[k], R)).forEach((_, i) => add("li", v(...path, i)));
+  const section = (id, ...segs) => { add("h2", ...segs).regen = id; };
 
-  add("h1", list(o.titulos)[0] || m.nombre || "Mi juego");
-  add("p", [["Jugabilidad", choices("generos")], ["Estética", choices("esteticas").map(n => n === PAIS ? `inspirada en ${state.pais || "un país"}` : n)],
+  add("h1", Array.isArray(o.titulos) && o.titulos[0] ? v("onepager", "titulos", 0) : m.nombre ? v("mundo", "nombre") : "Mi juego");
+  add("p", ...[["Jugabilidad", choices("generos")], ["Estética", choices("esteticas").map(n => n === PAIS ? `inspirada en ${state.pais || "un país"}` : n)],
     ["Temática", choices("tematicas")], ["Enfoque", choices("enfoques")]]
-    .filter(([, v]) => v.length).map(([k, v]) => `**${k}:** ${v.join(", ")}`).join(" · "));
+    .filter(([, vals]) => vals.length).flatMap(([k, vals], i) => [i ? " · " : "", { t: `${k}:`, b: true }, ` ${vals.join(", ")}`]));
 
   if (Object.keys(o).length) {
-    add("h2", "One Pager");
-    add("h3", "Títulos propuestos"); list(o.titulos).forEach(x => add("li", x));
-    add("h3", "Frase gancho (logline)"); list(o.loglines).forEach(x => add("li", x));
-    add("h3", "Juegos de referencia"); list(o.referencias).forEach(r => add("li", r.juego ? `**${str(r.juego)}:** ${str(r.por_que)}` : r));
+    section("onepager", "One Pager");
+    add("h3", "Títulos propuestos"); items("onepager", "titulos");
+    add("h3", "Frase gancho (logline)"); items("onepager", "loglines");
+    add("h3", "Juegos de referencia");
+    list(o.referencias).forEach((r, i) => r?.juego
+      ? add("li", { ...v("onepager", "referencias", i, "juego"), b: true }, ": ", v("onepager", "referencias", i, "por_que"))
+      : add("li", v("onepager", "referencias", i)));
     add("h3", "Estética");
-    const e = o.estetica || {};
-    kv("Paleta", e.paleta); kv("Formas", e.formas); kv("Interfaz", e.interfaz); kv("Música", e.musica);
-    add("h3", "Ambientación"); add("p", o.ambientacion);
-    add("h3", "Core loop"); list(o.core_loop).forEach(x => add("li", x));
-    add("h3", "Qué lo hace único"); list(o.usp).forEach(x => add("li", x));
-    add("h3", "Público objetivo"); add("p", o.publico);
+    kv("Paleta", v("onepager", "estetica", "paleta")); kv("Formas", v("onepager", "estetica", "formas"));
+    kv("Interfaz", v("onepager", "estetica", "interfaz")); kv("Música", v("onepager", "estetica", "musica"));
+    add("h3", "Ambientación"); add("p", v("onepager", "ambientacion"));
+    add("h3", "Core loop"); items("onepager", "core_loop");
+    add("h3", "Qué lo hace único"); items("onepager", "usp");
+    add("h3", "Público objetivo"); add("p", v("onepager", "publico"));
   }
 
   if (Object.keys(m).length) {
-    add("h2", `El mundo: ${str(m.nombre)}`);
-    add("p", m.situacion);
-    add("h3", "Reglas del mundo"); list(m.reglas).forEach(x => add("li", x));
+    section("mundo", "El mundo: ", v("mundo", "nombre"));
+    add("p", v("mundo", "situacion"));
+    add("h3", "Reglas del mundo"); items("mundo", "reglas");
     add("h3", "Conflicto");
-    kv("Amenaza vigente", m.amenaza_vigente); kv("Amenaza al acecho", m.amenaza_acecho);
-    kv("Qué está en juego", m.en_juego); kv("Secreto", m.secreto);
+    kv("Amenaza vigente", v("mundo", "amenaza_vigente")); kv("Amenaza al acecho", v("mundo", "amenaza_acecho"));
+    kv("Qué está en juego", v("mundo", "en_juego")); kv("Secreto", v("mundo", "secreto"));
     add("h3", "Lugares");
-    list(m.lugares).forEach(l => add("li", `**${str(l.nombre)}:** ${str(l.descripcion)} *Reto:* ${str(l.reto)}`));
+    list(m.lugares).forEach((l, i) => l?.nombre
+      ? add("li", { ...v("mundo", "lugares", i, "nombre"), b: true }, ": ", v("mundo", "lugares", i, "descripcion"),
+          " ", { t: "Reto:", i: true }, " ", v("mundo", "lugares", i, "reto"))
+      : add("li", v("mundo", "lugares", i)));
   }
 
   const groups = [["protagonistas", "Protagonistas"], ["aliados", "Aliados"], ["enemigos", "Enemigos"]];
   if (groups.some(([k]) => list(p[k]).length)) {
-    add("h2", "Personajes");
+    section("personajes", "Personajes");
     for (const [k, title] of groups) {
       if (!list(p[k]).length) continue;
       add("h3", title);
-      for (const c of list(p[k])) {
-        add("h4", c.nombre);
-        kv("Quién es", c.quien); kv("Aspecto", c.aspecto); kv("Aparenta", c.aparenta); kv("Quiere", c.quiere); kv("Oculta", c.oculta);
-        kv("Lo que es", c.eres); kv("Lo que le pesa", c.pesa); kv("Lo que busca", c.buscas); kv("Habilidad en el juego", c.habilidad);
-        kv("Relación", c.relacion); kv("Cómo se le enfrenta", c.combate);
-      }
+      list(p[k]).forEach((_, i) => {
+        const c = (...f) => v("personajes", k, i, ...f);
+        add("h4", c("nombre"));
+        kv("Género", c("genero")); kv("Quién es", c("quien")); kv("Aspecto", c("aspecto")); kv("Aparenta", c("aparenta"));
+        kv("Quiere", c("quiere")); kv("Oculta", c("oculta")); kv("Lo que es", c("eres")); kv("Lo que le pesa", c("pesa"));
+        kv("Lo que busca", c("buscas")); kv("Habilidad en el juego", c("habilidad"));
+        kv("Relación", c("relacion")); kv("Cómo se le enfrenta", c("combate"));
+      });
     }
   }
 
   if (Object.keys(t).length) {
-    add("h2", "Trama");
-    add("h3", "Premisa"); add("p", t.premisa);
+    section("trama", "Trama");
+    add("h3", "Premisa"); add("p", v("trama", "premisa"));
+    const hitos = [[["Catalizador", "catalizador"], ["Primer punto de giro", "giro_1"]], [["Segundo punto de giro", "giro_2"]], [["Clímax", "climax"]]];
     list(t.actos).forEach((a, i) => {
-      add("h3", `Acto ${i + 1}: ${str(a.titulo)}`);
-      add("p", a.resumen);
-      kv("Zonas", list(a.zonas).map(str).join(", ")); kv("Reto final", a.reto_final); kv("Mecánica nueva", a.mecanica_nueva);
+      add("h3", `${["Introducción", "Nudo", "Desenlace"][i] || `Parte ${i + 1}`}: `, v("trama", "actos", i, "titulo"));
+      add("p", v("trama", "actos", i, "resumen"));
+      for (const [k, f] of hitos[i] || []) kv(k, v("trama", f));
+      // las zonas son una lista; si el estudiante las corrige, pasan a ser un texto
+      kv("Zonas", { t: list(a?.zonas).map(str).join(", "), path: `trama.actos.${i}.zonas` });
+      kv("Reto final", v("trama", "actos", i, "reto_final")); kv("Mecánica nueva", v("trama", "actos", i, "mecanica_nueva"));
     });
-    add("h3", "Giros de guion"); list(t.giros).forEach(g => add("li", g.giro ? `**${str(g.acto)}:** ${str(g.giro)}` : g));
-    add("h3", "Finales"); kv("Final", t.final); kv("Final alternativo", t.final_alternativo);
+    if (t.giros) {  // documentos generados con la versión anterior
+      add("h3", "Giros de guion");
+      list(t.giros).forEach((g, i) => g?.giro
+        ? add("li", { ...v("trama", "giros", i, "acto"), b: true }, ": ", v("trama", "giros", i, "giro"))
+        : add("li", v("trama", "giros", i)));
+    }
+    add("h3", "Finales"); kv("Final", v("trama", "final")); kv("Final alternativo", v("trama", "final_alternativo"));
   }
 
   if (Object.keys(o).length) {
-    add("h2", "Frases gancho para tráiler y Steam"); list(o.frases_gancho).forEach(x => add("li", x));
+    add("h2", "Frases gancho para tráiler y Steam"); items("onepager", "frases_gancho");
     add("h2", "Siguientes pasos");
     add("p", "Preguntas para responder por tu cuenta y hacer tuya la historia:");
-    list(o.siguientes_pasos).forEach(x => add("li", x));
+    items("onepager", "siguientes_pasos");
   }
   return out;
 }
 
-// «**negrita**» y «*cursiva*» → trozos con formato
-function runs(text) {
-  return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).filter(Boolean).map(s =>
-    s.startsWith("**") ? { text: s.slice(2, -2), bold: true } : s.startsWith("*") && s.length > 2 ? { text: s.slice(1, -1), italics: true } : { text: s });
-}
-
+const plain = b => b.segs.map(s => !s.t ? "" : s.b ? `**${s.t}**` : s.i ? `*${s.t}*` : s.t).join("");
 const escape = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const inline = text => runs(text).map(r => r.bold ? `<strong>${escape(r.text)}</strong>` : r.italics ? `<em>${escape(r.text)}</em>` : escape(r.text)).join("");
+
+function segHtml(s) {
+  let h = escape(s.t);
+  if (s.path) h = `<span class="editable" contenteditable="plaintext-only" data-path="${s.path}">${h}</span>`;
+  return s.b ? `<strong>${h}</strong>` : s.i ? `<em>${h}</em>` : h;
+}
 
 function render() {
   const has = Object.keys(state.results).length > 0;
@@ -428,18 +504,42 @@ function render() {
   for (const b of blocks()) {
     if (b.type === "li" && !inList) { html += "<ul>"; inList = true; }
     if (b.type !== "li" && inList) { html += "</ul>"; inList = false; }
-    html += b.type === "li" ? `<li>${inline(b.text)}</li>` : `<${b.type}>${inline(b.text)}</${b.type}>`;
+    const regen = b.regen ? ` <button class="sec regen" type="button" data-regen="${b.regen}">Rehacer</button>` : "";
+    html += `<${b.type}>${b.segs.map(segHtml).join("")}${regen}</${b.type}>`;
   }
   $("#documento").innerHTML = html + (inList ? "</ul>" : "");
+  const missing = ORDER.filter(id => !state.results[id]);
+  $("#completar").hidden = !missing.length;
+  $("#completar").textContent = `Escribir lo que falta (${missing.map(id => PARTS[id].title).join(", ")})`;
 }
+
+// correcciones a mano: se guardan mientras se escribe
+const docBox = $("#documento");
+docBox.addEventListener("input", e => {
+  const span = e.target.closest?.("[data-path]");
+  if (!span) return;
+  const keys = span.dataset.path.split(".");
+  const last = keys.pop();
+  const parent = keys.reduce((x, k) => x?.[k], state.results);
+  if (parent && typeof parent === "object") { parent[last] = span.innerText.trim(); save(); }
+});
+docBox.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.closest?.("[data-path]")) { e.preventDefault(); e.target.blur(); }
+});
+docBox.addEventListener("focusout", e => { if (e.target.closest?.("[data-path]")) setTimeout(() => docBox.contains(document.activeElement) || render()); });
+docBox.addEventListener("click", e => {
+  const b = e.target.closest("[data-regen]");
+  if (b) generate([b.dataset.regen]);
+});
 
 function markdown() {
   const prefix = { h1: "# ", h2: "## ", h3: "### ", h4: "#### ", li: "- ", p: "" };
-  return blocks().map((b, i, all) => prefix[b.type] + b.text + (b.type === "li" && all[i + 1]?.type === "li" ? "\n" : "\n\n")).join("");
+  return blocks().map((b, i, all) => prefix[b.type] + plain(b) + (b.type === "li" && all[i + 1]?.type === "li" ? "\n" : "\n\n")).join("");
 }
 
 function fileName(ext) {
-  const title = blocks()[0]?.text || "forjamundos";
+  const first = blocks()[0];
+  const title = first ? first.segs.map(s => s.t).join("") : "forjamundos";
   return `${title.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "forjamundos"}.${ext}`;
 }
 
@@ -459,7 +559,7 @@ async function downloadWord() {
       heading: heading[b.type],
       bullet: b.type === "li" ? { level: 0 } : undefined,
       spacing: { after: 120 },
-      children: runs(b.text).map(r => new d.TextRun(r)),
+      children: b.segs.filter(s => s.t).map(s => new d.TextRun({ text: s.t, bold: s.b, italics: s.i })),
     }));
     const doc = new d.Document({ creator: "Forjamundos", styles: { default: { document: { run: { font: "Calibri", size: 22 } } } }, sections: [{ children }] });
     download(await d.Packer.toBlob(doc), fileName("docx"));
@@ -471,8 +571,8 @@ async function downloadWord() {
 
 // ---------- botones ----------
 
-$("#generar").onclick = () => generate(Object.keys(PARTS));
-for (const b of document.querySelectorAll("[data-regen]")) b.onclick = () => generate([b.dataset.regen]);
+$("#generar").onclick = () => generate(ORDER);
+$("#completar").onclick = () => generate(ORDER.filter(id => !state.results[id]));
 $("#word").onclick = downloadWord;
 $("#md").onclick = () => download(new Blob([markdown()], { type: "text/markdown" }), fileName("md"));
 $("#pdf").onclick = () => print();

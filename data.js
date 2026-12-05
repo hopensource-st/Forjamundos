@@ -3,9 +3,10 @@
 
 const PAIS = "Inspirada en un país";
 
-const GENEROS = ["Plataformas", "Metroidvania", "Visual Novel / Kinetic Novel", "Aventura gráfica", "Simulación / gestión",
+const GENEROS = ["Plataformas", "Metroidvania", "Visual Novel / Kinetic Novel", "Aventura gráfica / Point and click", "Simulación / gestión",
   "Beat 'em up", "Bullet hell", "Card games", "Card games RPG", "RPG", "Puzzle", "Rhythm", "Roguelike / Roguelite",
-  "Farming", "Tower defence", "Management", "Idle game"].map(nombre => ({ nombre }));
+  "Farming", "Tower defence", "Management", "Idle game", "Top-down", "Shooter / acción", "Sigilo",
+  "Tactics (estrategia por turnos)", "Lucha / Deportes"].map(nombre => ({ nombre }));
 
 const ESTETICAS = [
   { nombre: PAIS, desc: "Mi ascendencia es «tal» y quiero hacer un videojuego inspirado en la cultura de mis antepasados." },
@@ -42,11 +43,12 @@ const ESTETICAS = [
   { nombre: "Sovietwave / Soviet Retro", desc: "Nostalgia estética de la URSS: arquitectura brutalista, paneles de hormigón, estética espacial soviética, tonos fríos, tipografías industriales, propaganda gráfica. Melancolía de un futuro que no llegó." },
   { nombre: "Brutalist Web / Neo-Brutalism", desc: "Diseño web crudo: bordes negros gruesos, colores planos saturados, sans-serif grandes, layouts que rompen la cuadrícula, sombras duras. Anti-diseño deliberado, muy actual." },
   { nombre: "Analog Horror", desc: "Imita grabaciones VHS, transmisiones de TV antiguas, cámaras de seguridad y mensajes de emergencia. Grano, tracking lines, textos parpadeantes y una amenaza implícita. Primo del Surveillance Aesthetic, con enfoque de terror analógico." },
+  { nombre: "Suburban Gothic americano", desc: "Lo inquietante dentro de lo cotidiano en los suburbios de Estados Unidos: casas idénticas, céspedes perfectos, vallas blancas, centros comerciales, cenas familiares y vecinos sonrientes que esconden secretos tras las cortinas. Luz de farola, aspersores de noche y una normalidad que se resquebraja." },
   { nombre: "Nostalgic Dreamcore", desc: "Variante del Dreamcore: imágenes de infancia (parques, aulas, cumpleaños) distorsionadas con un velo de irrealidad y melancolía, más enfocada en la nostalgia que en el miedo." },
 ];
 
 const TEMATICAS = ["Urbano contemporáneo", "Guerra", "Medieval", "Fantasía medieval", "Steampunk", "Cyberpunk",
-  "Ciencia ficción futurista", "Postapocalíptica", "Horror", "Horror cósmico (lovecraftiano)", "Vampiros", "Romance",
+  "Ciencia ficción futurista", "Postapocalíptica", "Terror / Horror", "Thriller / suspense", "Horror cósmico (lovecraftiano)", "Vampiros", "Romance",
   "LGTB+", "New Weird / Fantasía urbana moderna", "Vikingos", "Samuráis", "Solarpunk", "Animales", "Ciberespacio"]
   .map(nombre => ({ nombre }));
 
@@ -65,6 +67,7 @@ const ENFOQUES = [
 const TONOS = {
   amable: "Historia amable: calidez, humor y asombro. Problemas pequeños y cercanos, con motivos como orgullo, celos, timidez o miedo al cambio. Nadie muere; los antagonistas tienen sus razones.",
   drama: "La tensión y el peligro son reales, con motivos como poder, miedo, amor, culpa, venganza o supervivencia. Varía los conflictos: secretos, traiciones, crímenes, misterios, lo sobrenatural. Evita lo de siempre: escasez, cosechas, burocracia o plagas.",
+  melancolico: "Historia melancólica: pérdida, nostalgia y belleza triste. El peligro existe, pero pesa más lo que ya se perdió o se está perdiendo; ritmo pausado, silencios y pequeños consuelos, sin llegar al horror.",
   oscuro: "Historia oscura: el peligro y la crueldad son reales y tienen consecuencias. Miedo, pérdida y decisiones con un precio terrible, contados con calidad y sin regodearse.",
 };
 
