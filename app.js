@@ -187,7 +187,7 @@ function fieldsEl(campos, base) {
 }
 
 function buildWriting() {
-  for (const s of TALLER.filter(s => s.campos)) $(`#campos-${s.id}`).append(...fieldsEl(s.campos, s.id));
+  for (const s of TALLER.filter(s => s.campos)) $(`#campos-${s.caja || s.id}`).append(...fieldsEl(s.campos, s.id));
   buildCharacters();
   // cada tecla se guarda y se ve al momento en el documento de abajo
   $("#escribe").addEventListener("input", e => {
@@ -447,19 +447,25 @@ Prepara el One Pager del juego. Devuelve JSON con:
     prompt() {
       const o = state.results.onepager || {};
       const own = { ...state.results, onepager: Object.fromEntries(Object.entries(o).filter(([k]) => !this.keys.includes(k))) };
+      const labels = { titulos: "Títulos", loglines: "Loglines", frases_gancho: "Frases gancho" };
+      const already = this.keys.filter(k => list(o[k]).length).map(k => `${labels[k]}: ${list(o[k]).map(str).join(" / ")}`);
       return `${brief()}
 
 Este es el documento que ha escrito el estudiante. Es la única fuente: no inventes personajes, lugares ni sucesos que no estén aquí.
 ${markdown(own)}
-
+${already.length ? `\nYa tiene estas propuestas (no las repitas; propón otras distintas):\n${already.join("\n")}\n` : ""}
 Propón material promocional fiel a esta historia, sin desvelar el secreto, los giros ni el final. Devuelve JSON con:
 - titulos: lista de 5 títulos originales de estilos distintos (corto, descriptivo, poético, con juego de palabras, en inglés).
 - loglines: lista de 3 frases gancho de una sola frase: quién, qué quiere y qué se lo impide.
 - frases_gancho: lista de 7 frases cortas para tráiler, página de Steam o carteles, de tonos distintos.`;
     },
+    // se añaden debajo de lo que ya hubiera (lo escrito por el estudiante no se toca)
     store(r) {
       const o = state.results.onepager ||= {};
-      for (const k of this.keys) o[k] = r[k];
+      for (const k of this.keys) {
+        const mine = list(o[k]).map(str);
+        o[k] = [...mine, ...list(r[k]).map(str).filter(x => x.trim() && !mine.includes(x))];
+      }
     },
   },
 };

@@ -214,6 +214,15 @@ const TALLER = [
     { k: "estetica.interfaz", label: "Interfaz", desc: "Cómo se ve el HUD y los menús: minimalista, diegética (dentro del mundo), retro…" },
     { k: "estetica.musica", label: "Música y sonido", desc: "Estilo musical, instrumentos y ambiente sonoro." },
   ] },
+  // paso 9 de escribe.html (caja: dónde se pintan); la IA puede añadir más debajo
+  { id: "onepager", caja: "ganchos", campos: [
+    { k: "titulos", label: "Títulos", lineas: true, ph: "Un título por línea",
+      desc: "Títulos posibles para tu juego, uno por línea. El primero será el título del documento. Prueba estilos distintos: corto, descriptivo, poético, con juego de palabras, en inglés…" },
+    { k: "loglines", label: "Frase gancho (logline)", lineas: true, ph: "Una por línea",
+      desc: "Tu historia en una sola frase: quién es el protagonista, qué quiere y qué se lo impide." },
+    { k: "frases_gancho", label: "Frases para tráiler y Steam", lineas: true, ph: "Una por línea",
+      desc: "Frases cortas para el tráiler, la página de Steam o un cartel. Que den ganas de jugar sin destripar la historia." },
+  ] },
 ];
 
 // Campos de cada personaje (los extras dependen del tipo)
