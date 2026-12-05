@@ -69,6 +69,13 @@
   .editable { border-radius: 4px; outline: 1px dashed transparent; outline-offset: 1px; }
   .editable:hover, .editable:focus { outline-color: var(--accent); background: var(--accent-soft); }
   .editable:empty::before { content: "…"; color: var(--quiet); }
+  #documento .paleta { list-style: none; padding: 0; }
+  #documento .paleta li { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .muestra { flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+             background: none; cursor: pointer; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .muestra::-webkit-color-swatch-wrapper { padding: 0; }
+  .muestra::-webkit-color-swatch { border: 0; border-radius: 7px; }
+  .muestra::-moz-color-swatch { border: 0; border-radius: 7px; }
   #documento .regen { float: right; font-size: .8rem; padding: 3px 10px; font-weight: 400; }
   .barra.fin { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   .barra.fin:has(> [hidden]:only-child) { display: none; }

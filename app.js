@@ -277,7 +277,7 @@ Prepara el One Pager del juego. Devuelve JSON con:
 - titulos: lista de 5 títulos originales de estilos distintos (corto, descriptivo, poético, con juego de palabras, en inglés).
 - loglines: lista de 3 frases gancho de una sola frase: quién, qué quiere y qué se lo impide.
 - referencias: lista de 3 juegos 2D reales de referencia, cada uno con juego y por_que (qué tomar de él, 1 frase).
-- estetica: objeto con paleta (colores concretos), formas, interfaz y musica, coherentes con la estética elegida (1 frase cada uno).
+- estetica: objeto coherente con la estética elegida, con paleta (lista de 5 o 6 colores, cada uno con nombre evocador de 2 o 3 palabras, hex en formato #RRGGBB y uso: dónde se usa, como fondos, personajes, interfaz o acentos), formas, interfaz y musica (1 frase cada uno).
 - ambientacion: el mundo en 2 frases.
 - core_loop: lista de 3 o 4 pasos de lo que hace el jugador minuto a minuto, ligados a la historia.
 - usp: lista de 3 cosas que hacen único al juego.
@@ -418,7 +418,18 @@ function blocks() {
       ? add("li", { ...v("onepager", "referencias", i, "juego"), b: true }, ": ", v("onepager", "referencias", i, "por_que"))
       : add("li", v("onepager", "referencias", i)));
     add("h3", "Estética");
-    kv("Paleta", v("onepager", "estetica", "paleta")); kv("Formas", v("onepager", "estetica", "formas"));
+    const paleta = o.estetica?.paleta;
+    if (Array.isArray(paleta)) {  // muestras de color; los documentos antiguos traen la paleta como texto
+      add("p", { t: "Paleta:", b: true });
+      paleta.forEach((c, i) => {
+        const raw = str(c?.hex).trim();
+        const hex = /^#?[0-9a-f]{6}$/i.test(raw) && "#" + raw.replace("#", "").toUpperCase();
+        const b = add("li", { ...v("onepager", "estetica", "paleta", i, "nombre"), b: true }, ` · ${hex || raw} · `,
+          v("onepager", "estetica", "paleta", i, "uso"));
+        if (b && hex) Object.assign(b, { color: hex, colorPath: `onepager.estetica.paleta.${i}.hex` });
+      });
+    } else kv("Paleta", v("onepager", "estetica", "paleta"));
+    kv("Formas", v("onepager", "estetica", "formas"));
     kv("Interfaz", v("onepager", "estetica", "interfaz")); kv("Música", v("onepager", "estetica", "musica"));
     add("h3", "Ambientación"); add("p", v("onepager", "ambientacion"));
     add("h3", "Core loop"); items("onepager", "core_loop");
@@ -500,14 +511,19 @@ function render() {
   const has = Object.keys(state.results).length > 0;
   $("#resultado").hidden = !has;
   if (!has) return;
-  let html = "", inList = false;
+  let html = "", open = null;  // open: "ul" o "paleta" (lista de muestras de color)
   for (const b of blocks()) {
-    if (b.type === "li" && !inList) { html += "<ul>"; inList = true; }
-    if (b.type !== "li" && inList) { html += "</ul>"; inList = false; }
+    const kind = b.type !== "li" ? null : b.color ? "paleta" : "ul";
+    if (kind !== open) {
+      if (open) html += "</ul>";
+      if (kind) html += kind === "paleta" ? `<ul class="paleta">` : "<ul>";
+      open = kind;
+    }
     const regen = b.regen ? ` <button class="sec regen" type="button" data-regen="${b.regen}">Rehacer</button>` : "";
-    html += `<${b.type}>${b.segs.map(segHtml).join("")}${regen}</${b.type}>`;
+    const swatch = b.color ? `<input type="color" class="muestra" value="${b.color}" data-path="${b.colorPath}" aria-label="Cambiar color">` : "";
+    html += `<${b.type}>${swatch}<span>${b.segs.map(segHtml).join("")}</span>${regen}</${b.type}>`;
   }
-  $("#documento").innerHTML = html + (inList ? "</ul>" : "");
+  $("#documento").innerHTML = html + (open ? "</ul>" : "");
   const missing = ORDER.filter(id => !state.results[id]);
   $("#completar").hidden = !missing.length;
   $("#completar").textContent = `Escribir lo que falta (${missing.map(id => PARTS[id].title).join(", ")})`;
@@ -521,12 +537,13 @@ docBox.addEventListener("input", e => {
   const keys = span.dataset.path.split(".");
   const last = keys.pop();
   const parent = keys.reduce((x, k) => x?.[k], state.results);
-  if (parent && typeof parent === "object") { parent[last] = span.innerText.trim(); save(); }
+  if (parent && typeof parent === "object") { parent[last] = span.type === "color" ? span.value : span.innerText.trim(); save(); }
 });
 docBox.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.closest?.("[data-path]")) { e.preventDefault(); e.target.blur(); }
 });
 docBox.addEventListener("focusout", e => { if (e.target.closest?.("[data-path]")) setTimeout(() => docBox.contains(document.activeElement) || render()); });
+docBox.addEventListener("change", e => { if (e.target.type === "color") render(); });  // actualiza el código hex
 docBox.addEventListener("click", e => {
   const b = e.target.closest("[data-regen]");
   if (b) generate([b.dataset.regen]);
@@ -557,9 +574,12 @@ async function downloadWord() {
     const heading = { h1: d.HeadingLevel.TITLE, h2: d.HeadingLevel.HEADING_1, h3: d.HeadingLevel.HEADING_2, h4: d.HeadingLevel.HEADING_3 };
     const children = blocks().map(b => new d.Paragraph({
       heading: heading[b.type],
-      bullet: b.type === "li" ? { level: 0 } : undefined,
+      bullet: b.type === "li" && !b.color ? { level: 0 } : undefined,
       spacing: { after: 120 },
-      children: b.segs.filter(s => s.t).map(s => new d.TextRun({ text: s.t, bold: s.b, italics: s.i })),
+      children: [
+        ...(b.color ? [new d.TextRun({ text: "■ ", color: b.color.slice(1), size: 36 })] : []),
+        ...b.segs.filter(s => s.t).map(s => new d.TextRun({ text: s.t, bold: s.b, italics: s.i })),
+      ],
     }));
     const doc = new d.Document({ creator: "Forjamundos", styles: { default: { document: { run: { font: "Calibri", size: 22 } } } }, sections: [{ children }] });
     download(await d.Packer.toBlob(doc), fileName("docx"));
